@@ -11,6 +11,7 @@ import { safeDel } from '../lib/cache';
 import { addDays, dayName, locationOf, modelOf, num, parseNum, segments, shiftLabel, shortDate, todayWita, unitTitle } from '../lib/format';
 import { useMeta, useOnline, useUnits } from '../lib/hooks';
 import { enqueue } from '../lib/outbox';
+import { UnitDocs } from '../components/UnitDocs';
 import { MAX_PHOTOS, clearDraftPhotos, compressImage } from '../lib/photos';
 import type { ChecklistItem, ChecklistSection, Condition, FormDetail, Meta, P2HPayload, ResultKind, Unit } from '../lib/types';
 
@@ -465,6 +466,7 @@ function P2HFormBody({
         ) : (
           <UnitPicker units={units} loading={unitsQ.isLoading} sites={meta.sites} selected={unit} onPick={(u) => set('unitId', u.id)} onClear={() => set('unitId', null)} siteId={user?.site_id ?? null} />
         )}
+        {unit && <UnitDocs unit={unit} />}
         {dup && (
           <div className="banner banner--warn">
             <Icon name="alert" size={18} />

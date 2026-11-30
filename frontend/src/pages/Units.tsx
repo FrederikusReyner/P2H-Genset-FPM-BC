@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
+import { UnitDocs } from '../components/UnitDocs';
 import { Confirm, Empty, ErrorBox, Field, PageHead, ResultChip, Sheet, Spinner } from '../components/ui';
 import { ApiError, api } from '../lib/api';
 import { CAN_FILL, useAuth } from '../lib/auth';
@@ -11,7 +12,7 @@ import { useToast } from '../lib/toast';
 import type { Unit, UnitStatus } from '../lib/types';
 
 /** Isian data lengkap ala PMMR: dipakai di lembar lihat dan lembar ubah. */
-type Def = { k: keyof Unit; label: string; num?: boolean; date?: boolean; wide?: boolean };
+type Def = { k: keyof Unit; label: string; num?: boolean; date?: boolean; wide?: boolean; url?: boolean };
 const ENGINE_DEFS: Def[] = [
   { k: 'made_in', label: 'Dibuat di (negara)' },
   { k: 'weight_kg', label: 'Berat (kg)', num: true },
@@ -48,6 +49,9 @@ const SKO_DEFS: Def[] = [
   { k: 'issue', label: 'Isu SKO / SLO', wide: true },
   { k: 'sko_expiry', label: 'SKO berlaku sampai', date: true },
   { k: 'sko_note', label: 'Catatan SKO' },
+  { k: 'slo_expiry', label: 'SLO berlaku sampai', date: true },
+  { k: 'sko_url', label: 'Tautan PDF SKO (Google Drive)', url: true, wide: true },
+  { k: 'slo_url', label: 'Tautan PDF SLO (Google Drive)', url: true, wide: true },
 ];
 const GROUP_DEFS: Def[] = [
   { k: 'pmmr_status', label: 'Keterangan status di PMMR' },
@@ -215,7 +219,7 @@ export default function UnitsPage() {
 /** Data lengkap (mesin, alternator, pembelian, overhaul, SKO): hanya bagian yang ada isinya. */
 function UnitMore({ unit }: { unit: Unit }) {
   const block = (title: string, defs: Def[]) => {
-    const rows = defs.map((d) => ({ d, v: show(unit, d) })).filter((r) => r.v);
+    const rows = defs.filter((d) => !d.url).map((d) => ({ d, v: show(unit, d) })).filter((r) => r.v);
     if (!rows.length) return null;
     return (
       <>
@@ -321,6 +325,7 @@ function UnitView({ unit, onClose, onEdit, canFill }: { unit: Unit | null; onClo
           {unit.notes && <div className="dl__wide"><dt>Catatan</dt><dd>{unit.notes}</dd></div>}
         </dl>
       )}
+      {unit && <UnitDocs unit={unit} showEmpty />}
       {unit && <UnitMore unit={unit} />}
     </Sheet>
   );
@@ -358,8 +363,9 @@ function DefFields({ defs, x, set }: { defs: Def[]; x: Record<string, string>; s
           <input
             id={`u-${d.k}`}
             className={`input ${d.num ? 'mono' : ''}`}
-            type={d.date ? 'date' : 'text'}
-            inputMode={d.num ? 'decimal' : undefined}
+            type={d.date ? 'date' : d.url ? 'url' : 'text'}
+            inputMode={d.num ? 'decimal' : d.url ? 'url' : undefined}
+            placeholder={d.url ? 'https://drive.google.com/file/d/…/view' : undefined}
             value={x[d.k] ?? ''}
             onChange={(e) => set(d.k, e.target.value)}
           />
@@ -425,6 +431,8 @@ function UnitEdit({ target, sites, onClose }: { target: Unit | 'new' | null; sit
           const v = parseNum(raw);
           if (Number.isNaN(v)) throw new Error(`"${d.label}" harus diisi angka saja.`);
           more[d.k] = v;
+        } else if (d.url && raw && !/^https?:\/\/\S+$/i.test(raw)) {
+          throw new Error(`"${d.label}" harus berupa tautan yang diawali https:// (salin dari tombol Bagikan di Google Drive).`);
         } else more[d.k] = raw || null;
       }
       const goh = ex.goh.map((g) => ({ year: g.year.trim() || null, location: g.location.trim() || null, hm: parseNum(g.hm) }));
@@ -532,6 +540,10 @@ function UnitEdit({ target, sites, onClose }: { target: Unit | 'new' | null; sit
               </div>
             ))}
             <h4 className="fold__title">SKO / SLO</h4>
+            <p className="small muted">
+              Tautan PDF: di Google Drive buka file SKO / SLO, tekan Bagikan, atur akses supaya bisa dilihat pengguna yang perlu (mis. semua orang di
+              Berau Coal yang punya link), lalu Salin link dan tempel di sini.
+            </p>
             <DefFields defs={SKO_DEFS} x={ex.x} set={setX} />
             <h4 className="fold__title">Pengelompokan di rekap PMMR</h4>
             <div className="grid2">

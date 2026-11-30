@@ -55,6 +55,15 @@ r.get('/', async (req, res) => {
 });
 
 const txt = (n = 120) => z.string().trim().max(n).nullable().optional();
+// tautan dokumen (mis. PDF di Google Drive): hanya http / https, supaya tidak bisa diisi javascript: dsb.
+const link = z
+  .string()
+  .trim()
+  .max(1000)
+  .regex(/^https?:\/\/\S+$/i, 'Tautan harus diawali https:// (salin dari tombol Bagikan di Google Drive).')
+  .nullable()
+  .optional()
+  .or(z.literal('').transform(() => null));
 const GohIn = z.object({ year: txt(30), location: txt(120), hm: numOrNull.optional() });
 
 const UnitIn = z.object({
@@ -82,6 +91,7 @@ const UnitIn = z.object({
   purchase_year: txt(60), po_number: txt(60), recommendation: txt(500), remark: txt(500), goh_total: txt(30), goh_po_pi: txt(60),
   goh_history: z.array(GohIn).max(3).optional(),
   issue: txt(300), sko_expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), sko_note: txt(120),
+  sko_url: link, slo_url: link, slo_expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   pmmr_group: z.enum(['produksi', 'arsip']).optional(), pmmr_status: txt(60), bib_location: txt(60),
 });
 
@@ -94,7 +104,7 @@ const BASE_COLS = [
 const EXTRA_COLS = [
   'made_in', 'weight_kg', 'engine_serial_no', 'engine_hp', 'engine_rpm', 'alt_brand', 'alt_made_in', 'alt_type', 'alt_serial_no', 'alt_phase',
   'alt_freq', 'alt_base_kva', 'alt_base_kw', 'alt_voltage', 'alt_ampere', 'alt_cos_phi', 'alt_rpm', 'alt_avr', 'purchase_year', 'po_number',
-  'recommendation', 'remark', 'goh_total', 'goh_po_pi', 'goh_history', 'issue', 'sko_expiry', 'sko_note', 'pmmr_group', 'pmmr_status', 'bib_location',
+  'recommendation', 'remark', 'goh_total', 'goh_po_pi', 'goh_history', 'issue', 'sko_expiry', 'sko_note', 'sko_url', 'slo_url', 'slo_expiry', 'pmmr_group', 'pmmr_status', 'bib_location',
 ];
 const colsOf = (b) => [...BASE_COLS, ...EXTRA_COLS.filter((c) => b[c] !== undefined)];
 const valOf = (b, c) => (c === 'goh_history' ? JSON.stringify((b.goh_history || []).filter((g) => g.year || g.location || g.hm != null)) : blank(b[c]));

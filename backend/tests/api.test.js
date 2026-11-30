@@ -128,6 +128,22 @@ describe('API P2H Genset', () => {
     for (const s of seed) assert.ok(codes.has(s.code.toLowerCase()), `unit ${s.code} tidak ada`);
     const sites = new Set(units.map((u) => u.site_name));
     for (const n of ['Binungan', 'Suaran', 'Gurimbang', 'Lati', 'Sambarata']) assert.ok(sites.has(n), `site ${n} tidak ada`);
+    // tautan surat genset (SKO / SLO di Google Drive) terisi dari nama file
+    const by = Object.fromEntries(units.map((u) => [u.code, u]));
+    assert.match(by['BC-GE-P-28'].sko_url, /^https:\/\/drive\.google\.com\/file\/d\/1wRlPdv-AW3G10XJbm5vGmSHNFHdAC4F0\/view$/);
+    assert.match(by['BC-GE-P-28'].slo_url, /^https:\/\/drive\.google\.com\/file\/d\/1k-25zA-KxBDfr_6mRig9x7L2SJWEGOtV\/view$/);
+    assert.ok(by['BIB-GE-P-01'].slo_url && !by['BIB-GE-P-01'].sko_url, 'BIB-GE-P-01: ada SLO, belum ada SKO');
+    const prod = units.filter((u) => u.pmmr_group === 'produksi');
+    assert.equal(prod.filter((u) => u.sko_url).length, 16);
+    assert.equal(prod.filter((u) => u.slo_url).length, 17);
+    // "SLO berlaku sampai" dari nama file SLO
+    assert.equal(String(by['BC-GE-P-28'].slo_expiry).slice(0, 10), '2028-10-31');
+    assert.equal(String(by['BC-GE-P-32'].slo_expiry).slice(0, 10), '2026-01-27');
+    assert.equal(by['BC-GE-P-23'].slo_expiry, null, 'belum ada file SLO: tanggal kosong');
+    // "SKO berlaku sampai" dari isi PDF SKO (menggantikan tanggal PMMR lama yang lebih tua)
+    assert.equal(String(by['BC-GE-P-32'].sko_expiry).slice(0, 10), '2027-09-15');
+    assert.equal(String(by['BC-GE-P-28'].sko_expiry).slice(0, 10), '2027-09-16');
+    assert.equal(String(by['BC-GE-P-40'].sko_expiry).slice(0, 10), '2027-10-11');
   });
 
   test('unit arsip PMMR (Breakdown & GOH, BIB): tersimpan untuk rekap Excel, tidak ikut P2H dan dashboard, hanya tampil bagi admin', async () => {
@@ -160,6 +176,27 @@ describe('API P2H Genset', () => {
     }
     const dup = await api('POST', '/api/units', { token: admin, body: { code: `uji-${rnd}-a`, site_id: suaran, status: 'running' } });
     assert.equal(dup.status, 409, 'kode unit tidak boleh kembar (tanpa peduli huruf besar/kecil)');
+
+    // surat genset: tautan PDF SKO / SLO (Google Drive); hanya http / https
+    const u = ctx.units[0];
+    const base = {
+      code: u.code, site_id: u.site_id, location: u.location, brand: u.brand, model: u.model, capacity_kva: Number(u.capacity_kva), rated_kw: Number(u.rated_kw),
+      rated_voltage: Number(u.rated_voltage), rated_rpm: Number(u.rated_rpm), status: 'running', hm_master: Number(u.hm_master),
+    };
+    const sko = 'https://drive.google.com/file/d/1AbCdEf/view?usp=sharing';
+    const bad = await api('PUT', `/api/units/${u.id}`, { token: admin, body: { ...base, sko_url: 'javascript:alert(1)' } });
+    assert.equal(bad.status, 422, 'tautan selain http / https ditolak');
+    const ok = await api('PUT', `/api/units/${u.id}`, { token: admin, body: { ...base, sko_url: sko, slo_url: '' } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal(ok.json.item.sko_url, sko);
+    assert.equal(ok.json.item.slo_url, null);
+    // pembaruan tanpa kolom tautan tidak menghapus tautan lama
+    const keep = await api('PUT', `/api/units/${u.id}`, { token: admin, body: { ...base, location: 'UJI' } });
+    assert.equal(keep.json.item.sko_url, sko);
+    // tanggal SLO diisi admin; format tanggal salah ditolak
+    assert.equal((await api('PUT', `/api/units/${u.id}`, { token: admin, body: { ...base, slo_expiry: '27/01/2026' } })).status, 422);
+    const exp = await api('PUT', `/api/units/${u.id}`, { token: admin, body: { ...base, slo_expiry: '2027-02-15' } });
+    assert.equal(String(exp.json.item.slo_expiry).slice(0, 10), '2027-02-15');
   });
 
   test('admin membuat akun teknisi dan pengawas (Nama, Perusahaan, Jabatan, No SID, site); wajib ganti password', async () => {

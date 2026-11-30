@@ -2024,3 +2024,27 @@
     margin: 0 auto;
   }
 }
+
+/* ---------- surat genset (SKO / SLO) ---------- */
+.udocs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.udocs__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.udocs__none {
+  padding: 0 4px;
+}
+.udocs__doc {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

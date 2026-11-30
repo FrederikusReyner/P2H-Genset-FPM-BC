@@ -206,6 +206,31 @@ async function seedAdmin(log) {
   log(`[seed] akun admin "${nrp}" dibuat`);
 }
 
+/**
+ * Surat genset dari Google Drive, untuk unit yang sudah ada (dicocokkan dari nama file):
+ *  - seed/unit-surat.sql       : tautan PDF SKO / SLO
+ *  - seed/unit-slo-berlaku.sql : tanggal "SLO berlaku sampai" (dari nama file SLO)
+ *  - seed/unit-sko-berlaku.sql : tanggal "SKO berlaku sampai" (dari isi PDF SKO)
+ * Masing-masing sekali saja; perubahan admin tidak ditimpa.
+ */
+const UNIT_DOC_SEEDS = [
+  ['unit-surat.sql', '_seeded_unit_surat'],
+  ['unit-slo-berlaku.sql', '_seeded_unit_slo_berlaku'],
+  ['unit-sko-berlaku.sql', '_seeded_unit_sko_berlaku'],
+];
+async function seedUnitDocs(log) {
+  for (const [name, flag] of UNIT_DOC_SEEDS) {
+    if (await flagDone(flag)) continue;
+    const file = path.join(config.root, 'seed', name);
+    if (!fs.existsSync(file)) continue;
+    await tx(async (c) => {
+      await c.query(fs.readFileSync(file, 'utf8'));
+      await setFlag(c, flag);
+    });
+    log(`[seed] ${name} dimuat`);
+  }
+}
+
 export async function bootstrap(log = console.log) {
   await migrate(log);
   await seedSites(log);
@@ -213,6 +238,7 @@ export async function bootstrap(log = console.log) {
   await seedChecklist(log);
   await seedUnits(log);
   await seedPmmr(log);
+  await seedUnitDocs(log);
   await seedForms(log);
   await seedAdmin(log);
 }

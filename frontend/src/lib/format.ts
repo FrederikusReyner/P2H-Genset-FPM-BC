@@ -29,6 +29,28 @@ export function addDays(dateStr: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+/** Tanggal n bulan sebelum / sesudah (tanggal disesuaikan bila bulan tujuan lebih pendek, mis. 31 Mei - 3 bulan = 28/29 Feb). */
+export function addMonths(dateStr: string, n: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+export type DocStatus = { kind: 'ok' | 'renew' | 'expired'; label: string; daysLeft: number };
+/**
+ * Status masa berlaku surat (mis. SLO): expired bila sudah lewat, perlu pembaruan bila masuk 3 bulan terakhir,
+ * selain itu masih berlaku. null bila tanggalnya belum diisi.
+ */
+export function docStatus(expiry: string | null | undefined, today = todayWita()): DocStatus | null {
+  if (!expiry) return null;
+  const end = expiry.slice(0, 10);
+  const daysLeft = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  if (end < today) return { kind: 'expired', label: 'expired', daysLeft };
+  if (today >= addMonths(end, -3)) return { kind: 'renew', label: 'perlu pembaruan', daysLeft };
+  return { kind: 'ok', label: 'masih berlaku', daysLeft };
+}
+
 export function dayName(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   return HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];

@@ -149,6 +149,11 @@ export interface Unit {
   issue?: string | null;
   sko_expiry?: string | null;
   sko_note?: string | null;
+  /** tautan PDF surat genset (mis. Google Drive) */
+  sko_url?: string | null;
+  slo_url?: string | null;
+  /** SLO berlaku sampai (isi awal dari nama file SLO) */
+  slo_expiry?: string | null;
   pmmr_group?: 'produksi' | 'arsip';
   pmmr_status?: string | null;
   bib_location?: string | null;
