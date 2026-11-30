@@ -75,7 +75,7 @@ export default function AccountPage() {
       <PasswordCard />
 
       <p className="small muted account__ver">
-        P2H Genset v{meta.data?.version ?? '1.0.0'} · <BrandLockup height={14} /> PT Berau Coal · Mutiara Tanjung Lestari
+        P2H Fixed Plant v{meta.data?.version ?? '1.0.0'} · <BrandLockup height={14} /> PT Berau Coal · Mutiara Tanjung Lestari
       </p>
     </div>
   );
@@ -185,7 +185,7 @@ function NotificationCard() {
             <div className="banner banner--stop">
               <Icon name="bellOff" size={18} />
               <div className="grow">
-                Notifikasi diblokir untuk aplikasi ini. Buka <b>Pengaturan HP → Notifikasi / Aplikasi → P2H Genset</b>, izinkan notifikasi, lalu buka lagi halaman ini.
+                Notifikasi diblokir untuk aplikasi ini. Buka <b>Pengaturan HP → Notifikasi / Aplikasi → P2H Fixed Plant</b>, izinkan notifikasi, lalu buka lagi halaman ini.
               </div>
             </div>
           ) : info.subscribed ? (

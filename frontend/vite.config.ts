@@ -15,8 +15,8 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'P2H Genset — Berau Coal',
-        short_name: 'P2H Genset',
+        name: 'P2H Fixed Plant — Berau Coal',
+        short_name: 'P2H Fixed Plant',
         description: 'Pemeriksaan harian (P2H) genset semua site: isi form, pantau temuan, dan terima pemberitahuan.',
         lang: 'id',
         dir: 'ltr',

@@ -36,11 +36,46 @@ export default function LoginPage() {
   return (
     <div className="login">
       <aside className="login__art" aria-hidden="false">
-        <svg className="login__slashes" viewBox="0 0 400 420" aria-hidden="true" focusable="false">
-          <g fill="none" strokeLinecap="round" strokeWidth="46">
-            <path d="M40 330L250 120" stroke="#4fb127" />
-            <path d="M120 400L330 190" stroke="#4fb127" opacity=".7" />
-            <path d="M220 410l110-110" stroke="#4fb127" opacity=".45" />
+        <svg className="login__art-bg" viewBox="0 0 600 820" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+          <defs>
+            <radialGradient id="loginGlow" cx="30%" cy="22%" r="60%">
+              <stop offset="0%" stopColor="#6fcb45" stopOpacity=".34" />
+              <stop offset="55%" stopColor="#4fb127" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="loginGlow2" cx="92%" cy="96%" r="55%">
+              <stop offset="0%" stopColor="#2e7d17" stopOpacity=".40" />
+              <stop offset="60%" stopColor="#2e7d17" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="loginSweep" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stopColor="#2e7d17" />
+              <stop offset="55%" stopColor="#4fb127" />
+              <stop offset="100%" stopColor="#9be86f" />
+            </linearGradient>
+            <pattern id="loginDots" width="30" height="30" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1.3" fill="#f0f2e8" opacity=".055" />
+            </pattern>
+            <filter id="loginBlur" x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation="7" />
+            </filter>
+          </defs>
+          <rect width="600" height="820" fill="url(#loginGlow2)" />
+          <rect width="600" height="820" fill="url(#loginDots)" />
+          <rect width="600" height="820" fill="url(#loginGlow)" />
+          {/* motif radar — pusat di sudut kanan-bawah */}
+          <g fill="none" transform="translate(600 820)">
+            <circle r="470" stroke="#f0f2e8" strokeWidth="1" opacity=".07" />
+            <circle r="352" stroke="#4fb127" strokeWidth="1.5" opacity=".18" strokeDasharray="2 14" />
+            <circle r="250" stroke="#4fb127" strokeWidth="1.5" opacity=".32" />
+            {/* cincin aksen bergradien + ujung bercahaya */}
+            <path d="M-158 0A158 158 0 0 1 -111.7 -111.7" stroke="url(#loginSweep)" strokeWidth="7" strokeLinecap="round" opacity=".35" filter="url(#loginBlur)" />
+            <path d="M-158 0A158 158 0 0 1 -111.7 -111.7" stroke="url(#loginSweep)" strokeWidth="6.5" strokeLinecap="round" />
+            <circle cx="-111.7" cy="-111.7" r="9" fill="#9be86f" filter="url(#loginBlur)" opacity=".9" />
+            <circle cx="-111.7" cy="-111.7" r="4.5" fill="#eaffe0" />
+          </g>
+          <g fill="#6fcb45">
+            <circle cx="600" cy="628" r="4.5" />
+            <circle cx="420" cy="820" r="4.5" />
+            <circle cx="372" cy="560" r="3" opacity=".6" />
           </g>
         </svg>
         <div className="login__brand">
@@ -49,25 +84,18 @@ export default function LoginPage() {
           <MtlMark height={34} />
         </div>
         <div className="login__title">
-          <div className="eyebrow login__eyebrow">Pemeriksaan harian</div>
+          <div className="login__status">
+            <span className="login__dot" aria-hidden="true" />
+            Pemeriksaan harian · 5 site aktif
+          </div>
           <h1>
             P2H
             <br />
-            GENSET
+            <span className="login__title-accent">FIXED PLANT</span>
           </h1>
-          <p>Isi P2H dari HP, pantau semua genset di Binungan, Suaran, Gurimbang, Lati, dan Sambarata dalam satu layar.</p>
+          <p>Isi P2H dari HP, pantau semua unit fixed plant di Binungan, Suaran, Gurimbang, Lati, dan Sambarata dalam satu layar.</p>
         </div>
-        <ul className="login__facts">
-          <li>
-            <b>5</b> site
-          </li>
-          <li>
-            <b>25</b> genset
-          </li>
-          <li>
-            <b>30</b> butir cek
-          </li>
-        </ul>
+        <div className="login__sign">Sistem pelaporan harian · Berau Coal × MTL</div>
       </aside>
 
       <main className="login__panel">

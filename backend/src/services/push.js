@@ -98,7 +98,7 @@ export async function sendTestToUser(userId) {
   const payload = JSON.stringify({
     kind: 'test',
     severity: 'info',
-    title: 'Tes notifikasi P2H Genset',
+    title: 'Tes notifikasi P2H Fixed Plant',
     body: 'Kalau Anda membaca ini, notifikasi di HP ini sudah berfungsi.',
     url: `${config.appUrl}/`,
     path: '/',

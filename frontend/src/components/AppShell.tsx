@@ -107,7 +107,7 @@ export function AppShell() {
         if (document.visibilityState === 'visible') {
           const p = d.payload || {};
           toast.push({
-            title: p.title || 'P2H Genset',
+            title: p.title || 'P2H Fixed Plant',
             body: p.body,
             tone: p.severity === 'danger' ? 'danger' : p.severity === 'warn' ? 'warn' : p.severity === 'ok' ? 'ok' : 'info',
             onClick: () => nav(p.path || '/'),
@@ -177,7 +177,7 @@ export function AppShell() {
     : [];
   const items: NavDef[] = [{ to: '/', label: 'Pilih form', icon: 'grid', end: true }];
   const moduleItems = mod === 'genset' ? gensetItems : mod === 'form' ? formItems : [];
-  const moduleTitle = mod === 'genset' ? 'P2H Genset' : formType?.short_name ?? '';
+  const moduleTitle = mod === 'genset' ? 'P2H Fixed Plant' : formType?.short_name ?? '';
   const account: NavDef[] = [{ to: '/akun', label: 'Akun saya', icon: 'user' }];
   const admin: NavDef[] = isAdmin
     ? [

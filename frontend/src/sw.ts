@@ -35,7 +35,7 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? (event.data.json() as PushPayload) : {};
   } catch {
-    data = { title: 'P2H Genset', body: event.data ? event.data.text() : '' };
+    data = { title: 'P2H Fixed Plant', body: event.data ? event.data.text() : '' };
   }
   const danger = data.severity === 'danger';
   const options: NotificationOptions & { renotify?: boolean; vibrate?: number[]; timestamp?: number } = {
@@ -52,7 +52,7 @@ self.addEventListener('push', (event) => {
   };
   event.waitUntil(
     (async () => {
-      await self.registration.showNotification(data.title || 'P2H Genset', options);
+      await self.registration.showNotification(data.title || 'P2H Fixed Plant', options);
       // beri tahu jendela yang sedang terbuka supaya daftar & angka langsung diperbarui
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const w of wins) w.postMessage({ type: 'push', payload: data });

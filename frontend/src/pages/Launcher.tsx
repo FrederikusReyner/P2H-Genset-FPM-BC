@@ -31,7 +31,7 @@ export default function LauncherPage() {
           <LCard
             to="/genset"
             icon="generator"
-            title="P2H Genset"
+            title="P2H Fixed Plant"
             sub="Pemeriksaan harian genset tiap shift, rekap & PMMR."
             period="Tiap shift"
             stop={gAA}
