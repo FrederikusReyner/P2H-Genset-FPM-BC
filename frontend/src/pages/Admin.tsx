@@ -684,7 +684,7 @@ function WhatsappCard() {
       toast.push(
         r.clean
           ? { title: 'Tautan WhatsApp diputus', tone: 'ok' }
-          : { title: 'Sesi dihapus dari server', body: 'WhatsApp tidak bisa dihubungi. Cabut juga perangkat "P2H Genset" di HP: WhatsApp > Perangkat tertaut.', tone: 'warn', ms: 12000 },
+          : { title: 'Sesi dihapus dari server', body: 'WhatsApp tidak bisa dihubungi. Cabut juga perangkat "P2H Fixed Plant" (atau "P2H Genset") di HP: WhatsApp > Perangkat tertaut.', tone: 'warn', ms: 12000 },
       );
     });
   const loadGroups = () =>

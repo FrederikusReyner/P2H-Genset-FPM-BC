@@ -42,7 +42,7 @@ const denseRows = (rows, has) => (rows.length > 14 ? rows.filter(has) : rows);
 
 export async function renderXlsx(m) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'P2H Genset';
+  wb.creator = 'P2H Fixed Plant';
   wb.created = new Date();
   const font = (o = {}) => ({ name: 'Calibri', size: 10, ...o });
   const HEAD = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${COLOR.ink}` } };
@@ -166,7 +166,7 @@ export async function renderPdf(m) {
   const M = 26;
   const W = PW - 2 * M;
   const BOTTOM = PH - M - 12;
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0, bufferPages: true, info: { Title: m.title, Author: 'P2H Genset' } });
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0, bufferPages: true, info: { Title: m.title, Author: 'P2H Fixed Plant' } });
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => {
@@ -474,7 +474,7 @@ export async function renderDocx(m) {
   for (const n of m.notes ?? []) kids.push(para(run(`Catatan: ${n}`, { size: 13, color: '777777' }), { before: 60 }));
 
   const doc = new Document({
-    creator: 'P2H Genset',
+    creator: 'P2H Fixed Plant',
     title: m.title,
     styles: { default: { document: { run: { font: FONT, size: 15 } } } },
     sections: [{ properties: { page: { size: { width: 11906, height: 16838, orientation: PageOrientation.LANDSCAPE }, margin: { top: 560, bottom: 560, left: 640, right: 640 } } }, children: kids }],

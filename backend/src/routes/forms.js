@@ -11,6 +11,7 @@ import { notifyFixed, notifyRecord, notifyShiftActivity, notifyVerified } from '
 import { getSettings } from '../services/settings.js';
 import { listGroups } from '../services/wa-gateway.js';
 import { formStats } from '../forms/stats.js';
+import { cleanAttrs, toolSpec } from '../forms/tools.js';
 import { plain } from '../text.js';
 import { addDays, currentShift, daysBetween, periodRange, shiftLabel, wita } from '../time.js';
 
@@ -64,7 +65,7 @@ const inScope = (user, siteId) => {
 };
 
 const TYPE_COLS = `id, code, name, short_name, description, icon, period, subject_label, header_fields, fix_hours, photo_required,
-  filler_label, verifier_label, doc_no, is_active, sort_order, wa_findings, wa_verify, wa_group_id, wa_group_name`;
+  filler_label, verifier_label, doc_no, is_active, sort_order, wa_findings, wa_verify, wa_group_id, wa_group_name, item_layout`;
 
 async function getType(code, db = { query }) {
   const { rows } = await db.query(`SELECT ${TYPE_COLS} FROM form_types WHERE code = $1`, [String(code)]);
@@ -90,7 +91,7 @@ function currentPeriod(period, settings) {
 }
 
 const ITEM_COLS = `id, section_id, sort_order, label, text, spec, kind, severity, good_label, bad_label, input_type, fields, unit,
-  min_value, max_value, required, needs_photo, is_active`;
+  min_value, max_value, required, needs_photo, is_active, attrs`;
 
 /** Daftar cek untuk satu objek: bagian umum + bagian khusus objek itu. */
 async function loadChecklist(db, typeId, subjectId, { all = false } = {}) {
@@ -943,9 +944,9 @@ r.post('/:code/subjects', requireRole('admin'), async (req, res) => {
         ]);
         await c.query(
           `INSERT INTO form_items (form_type_id, section_id, sort_order, label, text, spec, kind, severity, good_label, bad_label, input_type, fields,
-                                   unit, min_value, max_value, required, needs_photo, is_active)
+                                   unit, min_value, max_value, required, needs_photo, is_active, attrs)
            SELECT form_type_id, $2, sort_order, label, text, spec, kind, severity, good_label, bad_label, input_type, fields,
-                  unit, min_value, max_value, required, needs_photo, is_active
+                  unit, min_value, max_value, required, needs_photo, is_active, attrs
              FROM form_items WHERE section_id = $1`,
           [s.id, ns.rows[0].id],
         );
@@ -1025,6 +1026,17 @@ r.delete('/:code/sections/:id', requireRole('admin'), async (req, res) => {
 });
 
 const FieldIn = z.object({ key: z.string().trim().regex(/^[a-z0-9_]{1,20}$/), label: z.string().trim().min(1).max(30) });
+/** data alat (form tools): keterangan (spec) disusun dari sini */
+const AttrsIn = z
+  .object({
+    model: z.string().trim().max(120).nullable().optional(),
+    brand: z.string().trim().max(60).nullable().optional(),
+    qty: z.number().finite().min(0).max(100000).nullable().optional(),
+    qty_unit: z.string().trim().max(20).nullable().optional(),
+    note: z.string().trim().max(120).nullable().optional(),
+  })
+  .nullable()
+  .optional();
 const ItemIn = z.object({
   section_id: z.number().int(),
   label: z.string().trim().max(10).nullable().optional(),
@@ -1042,16 +1054,21 @@ const ItemIn = z.object({
   required: z.boolean().default(true),
   needs_photo: z.boolean().default(true),
   is_active: z.boolean().default(true),
+  attrs: AttrsIn,
 });
 
-function itemValues(b) {
+/** prevAttrs: data alat lama, dipakai bila kiriman tidak membawa attrs (mis. hanya geser urutan). */
+function itemValues(b, prevAttrs = null) {
   const fields = b.kind === 'measure' ? (b.fields.length ? b.fields : [{ key: 'v', label: 'Hasil' }]) : [];
   if (new Set(fields.map((f) => f.key)).size !== fields.length) throw unprocessable('Kode kolom ukur tidak boleh sama.');
   if (b.min_value != null && b.max_value != null && b.min_value > b.max_value) throw unprocessable('Batas minimum lebih besar dari batas maksimum.');
+  // butir alat: keterangan disusun dari model / merek / jumlah supaya seragam
+  const attrs = b.attrs !== undefined ? cleanAttrs(b.attrs) : prevAttrs;
+  const spec = b.attrs !== undefined ? toolSpec(attrs) : b.spec || null;
   return [
-    b.label || null, b.text, b.spec || null, b.kind, b.kind === 'input' ? 'note' : b.severity, b.good_label, b.bad_label, b.input_type,
+    b.label || null, b.text, spec, b.kind, b.kind === 'input' ? 'note' : b.severity, b.good_label, b.bad_label, b.input_type,
     JSON.stringify(fields), b.unit || null, b.kind === 'measure' ? b.min_value ?? null : null, b.kind === 'measure' ? b.max_value ?? null : null,
-    b.required, b.needs_photo, b.is_active,
+    b.required, b.needs_photo, b.is_active, attrs ? JSON.stringify(attrs) : null,
   ];
 }
 
@@ -1062,8 +1079,8 @@ r.post('/:code/items', requireRole('admin'), async (req, res) => {
   if (!sec) throw unprocessable('Bagian tidak dikenal.');
   const { rows } = await query(
     `INSERT INTO form_items (form_type_id, section_id, sort_order, label, text, spec, kind, severity, good_label, bad_label, input_type, fields,
-                             unit, min_value, max_value, required, needs_photo, is_active)
-     VALUES ($1,$2,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_items WHERE section_id = $2),$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16,$17)
+                             unit, min_value, max_value, required, needs_photo, is_active, attrs)
+     VALUES ($1,$2,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_items WHERE section_id = $2),$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16,$17,$18::jsonb)
      RETURNING id`,
     [t.id, b.section_id, ...itemValues(b)],
   );
@@ -1085,14 +1102,100 @@ r.put('/:code/items/:id', requireRole('admin'), async (req, res) => {
     await c.query(
       `UPDATE form_items SET section_id = $2, label = $3, text = $4, spec = $5, kind = $6, severity = $7, good_label = $8, bad_label = $9,
               input_type = $10, fields = $11::jsonb, unit = $12, min_value = $13, max_value = $14, required = $15, needs_photo = $16,
-              is_active = $17, updated_at = now()
+              is_active = $17, attrs = $18::jsonb, updated_at = now()
         WHERE id = $1`,
-      [id, b.section_id, ...itemValues(b)],
+      [id, b.section_id, ...itemValues(b, it.attrs)],
     );
     if (b.move) await moveRow(c, 'form_items', { ...it, section_id: b.section_id }, 'section_id = $1', [b.section_id], b.move);
   });
   await audit(null, req.user, 'form_item.update', t.code, id, { text: b.text, is_active: b.is_active });
   res.json({ ok: true });
+});
+
+/**
+ * Tambah banyak butir sekaligus (mis. daftar alat yang ditempel dari Excel).
+ * Bagian dipilih lewat section_id, atau dibuat baru lewat section_title (+ subject_id).
+ * Pilihan baik / tidak, tingkat temuan, dan wajib foto mengikuti butir lain milik objek itu
+ * (form tools: Ya / Tidak, Perbaiki, tanpa foto wajib). Nomor melanjutkan nomor terakhir.
+ */
+const BulkIn = z
+  .object({
+    section_id: z.number().int().nullable().optional(),
+    section_title: z.string().trim().min(1).max(120).nullable().optional(),
+    subject_id: z.number().int().nullable().optional(),
+    items: z
+      .array(z.object({ text: z.string().trim().min(2).max(300), spec: z.string().trim().max(200).nullable().optional(), attrs: AttrsIn }))
+      .min(1, 'Daftar kosong.')
+      .max(300, 'Paling banyak 300 butir sekali tambah.'),
+  })
+  .refine((b) => b.section_id || b.section_title, { message: 'Pilih bagian atau tulis judul bagian baru.' });
+
+r.post('/:code/items/bulk', requireRole('admin'), async (req, res) => {
+  const t = await getType(req.params.code);
+  const b = parse(BulkIn, req.body);
+  const out = await tx(async (c) => {
+    let sec;
+    if (b.section_id) {
+      sec = (await c.query('SELECT id, subject_id FROM form_sections WHERE id = $1 AND form_type_id = $2', [b.section_id, t.id])).rows[0];
+      if (!sec) throw unprocessable('Bagian tidak dikenal.');
+    } else {
+      if (b.subject_id) {
+        const s = await c.query('SELECT 1 FROM form_subjects WHERE id = $1 AND form_type_id = $2', [b.subject_id, t.id]);
+        if (!s.rowCount) throw unprocessable('Objek tidak dikenal.');
+      }
+      const subjectId = b.subject_id ?? null;
+      const ex = (
+        await c.query(
+          'SELECT id, subject_id FROM form_sections WHERE form_type_id = $1 AND subject_id IS NOT DISTINCT FROM $2 AND lower(title) = lower($3) ORDER BY id LIMIT 1',
+          [t.id, subjectId, b.section_title],
+        )
+      ).rows[0];
+      sec =
+        ex ??
+        (
+          await c.query(
+            `INSERT INTO form_sections (form_type_id, subject_id, title, sort_order)
+             VALUES ($1,$2,$3,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_sections WHERE form_type_id = $1 AND subject_id IS NOT DISTINCT FROM $2))
+             RETURNING id, subject_id`,
+            [t.id, subjectId, b.section_title],
+          )
+        ).rows[0];
+    }
+    // contoh: butir pilihan pertama di bagian ini, atau di bagian lain milik objek yang sama
+    const like = (
+      await c.query(
+        `SELECT i.severity, i.good_label, i.bad_label, i.needs_photo FROM form_items i JOIN form_sections s ON s.id = i.section_id
+          WHERE s.form_type_id = $1 AND s.subject_id IS NOT DISTINCT FROM $2 AND i.kind = 'check'
+          ORDER BY (i.section_id = $3) DESC, i.sort_order, i.id LIMIT 1`,
+        [t.id, sec.subject_id, sec.id],
+      )
+    ).rows[0];
+    const tools = t.item_layout === 'tools';
+    const base = like ?? { severity: 'fix', good_label: tools ? 'Ya' : 'Baik', bad_label: tools ? 'Tidak' : 'Rusak', needs_photo: tools ? false : t.photo_required };
+    const labels = (
+      await c.query(
+        'SELECT i.label FROM form_items i JOIN form_sections s ON s.id = i.section_id WHERE s.form_type_id = $1 AND s.subject_id IS NOT DISTINCT FROM $2',
+        [t.id, sec.subject_id],
+      )
+    ).rows;
+    let no = Math.max(0, ...labels.map((x) => (/^\d+$/.test(String(x.label ?? '').trim()) ? Number(x.label) : 0)));
+    const ids = [];
+    for (const it of b.items) {
+      no += 1;
+      const attrs = cleanAttrs(it.attrs);
+      const spec = it.attrs !== undefined ? toolSpec(attrs) : it.spec || null;
+      const { rows } = await c.query(
+        `INSERT INTO form_items (form_type_id, section_id, sort_order, label, text, spec, attrs, kind, severity, good_label, bad_label, needs_photo)
+         VALUES ($1,$2,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_items WHERE section_id = $2),$3,$4,$5,$6::jsonb,'check',$7,$8,$9,$10)
+         RETURNING id`,
+        [t.id, sec.id, String(no), it.text, spec, attrs ? JSON.stringify(attrs) : null, base.severity, base.good_label, base.bad_label, base.needs_photo],
+      );
+      ids.push(rows[0].id);
+    }
+    await audit(c, req.user, 'form_item.bulk_create', t.code, sec.id, { n: ids.length, first: b.items[0].text });
+    return { section_id: sec.id, ids };
+  });
+  res.status(201).json(out);
 });
 
 /** Geser urutan satu baris ke atas / bawah di dalam kelompoknya (tukar sort_order dengan tetangga). */

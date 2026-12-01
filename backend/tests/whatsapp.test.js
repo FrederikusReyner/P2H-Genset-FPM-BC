@@ -193,7 +193,7 @@ describe('Kabar temuan ke grup WhatsApp (gateway sendiri)', () => {
     assert.deepEqual(await wa.notifyFindingGroup(FORM, [AA, A], { deadlineHours: 12 }), { ok: true });
     assert.deepEqual(last().sent, [{ jid: GROUP, text: wa.buildFindingMessage(FORM, [AA, A], { deadlineHours: 12 }) }]);
     assert.deepEqual(await wa.sendTestToGroup('Admin Uji'), { ok: true });
-    assert.match(last().sent[1].text, /Tes P2H Genset[\s\S]*Dikirim oleh: Admin Uji/);
+    assert.match(last().sent[1].text, /Tes P2H Fixed Plant[\s\S]*Dikirim oleh: Admin Uji/);
     assert.equal(wa.whatsappStatus().last.ok, true);
   });
 

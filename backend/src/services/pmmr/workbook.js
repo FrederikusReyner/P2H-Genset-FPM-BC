@@ -83,7 +83,7 @@ export async function buildPmmrXlsx(filters, user) {
   const siteName = (code) => (d.sites.find((s) => s.code === code)?.name || code).toUpperCase();
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'P2H Genset';
+  wb.creator = 'P2H Fixed Plant';
   wb.created = new Date();
   wb.calcProperties = { fullCalcOnLoad: true };
   const wsStatus = wb.addWorksheet('STATUS GENSET', { views: [{ showGridLines: false, zoomScale: 85 }], pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });

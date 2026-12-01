@@ -112,7 +112,7 @@ describe('Form digital serbaguna', () => {
     assert.equal(r2.json.items.find((t) => t.code === 'safety_device').subjects, 0);
   });
 
-  test('isi awal sesuai form kertas: butir per conveyor, 72 tools, 40 motor, P2H LV', async () => {
+  test('isi awal sesuai form kertas: butir per conveyor, 72 + 43 tools, 40 motor, P2H LV', async () => {
     const sd = await api('GET', '/api/forms/safety_device', { as: 'tek' });
     const names = sd.json.subjects.map((s) => s.name);
     assert.deepEqual(names.sort(), ['CV-10', 'CV-11', 'CV-12', 'CV-13', 'CV-14', 'CV-15', 'CV-18', 'CV-19']);
@@ -121,8 +121,9 @@ describe('Form digital serbaguna', () => {
     assert.equal(counts['CV-18'], 28);
     assert.equal(counts['CV-10'], 27);
     const tools = await api('GET', '/api/forms/tools_monthly', { as: 'tek' });
-    // 75 baris di kertas = 72 alat + 3 judul kelompok (Screwdriver, Reversible gear spanner, Double open ended spanner)
-    assert.equal(tools.json.subjects[0].own_items, 72);
+    // 75 baris di kertas = 72 alat + 3 judul kelompok (Screwdriver, Reversible gear spanner, Double open ended spanner),
+    // ditambah 43 alat dari form inspeksi 1 Des 2026 yang belum ada di daftar awal
+    assert.equal(tools.json.subjects[0].own_items, 72 + 43);
     const amp = await api('GET', '/api/forms/ampere', { as: 'tek' });
     assert.equal(amp.json.subjects[0].own_items, 40); // termasuk Motor 1 / Motor 2 CV-10, CV-18, KM-23
     const lv = await api('GET', '/api/forms/p2h_lv/checklist');
@@ -476,6 +477,85 @@ describe('Form digital serbaguna', () => {
     assert.equal(cv99.own_items, 11);
     const typ = await api('PUT', '/api/forms/safety_device', { body: { fix_hours: 48, period: 'week' } });
     assert.equal(typ.json.type.fix_hours, 48);
+  });
+
+  test('tools: alat dari form inspeksi 1 Des 2026, data alat, tambah alat & tempel dari Excel (admin saja)', async () => {
+    const ov = (await api('GET', '/api/forms/tools_monthly')).json;
+    assert.equal(ov.type.item_layout, 'tools');
+    const esua = ov.subjects[0];
+    const cl = async () => (await api('GET', `/api/forms/tools_monthly/checklist?subject_id=${esua.id}&all=1`)).json.sections;
+    let secs = await cl();
+    // bagian baru "Kunci pas / ring" tepat sesudah "Double open ended spanner"
+    assert.deepEqual(secs.map((s) => s.title), ['Peralatan', 'Screwdriver', 'Reversible gear spanner', 'Double open ended spanner', 'Kunci pas / ring', 'APD & perlengkapan lain']);
+    const items = secs.flatMap((s) => s.items);
+    const kunci = secs[4].items;
+    assert.equal(kunci.length, 25);
+    assert.deepEqual([kunci[0].text, kunci[24].text], ['Kunci Pas/Ring 6', 'Kunci Pas/Ring 32']);
+    // nomor 1..115 tanpa kembar
+    assert.deepEqual(items.map((i) => Number(i.label)).sort((a, b) => a - b), Array.from({ length: 115 }, (_, i) => i + 1));
+    const thermal = items.find((i) => i.text === 'Thermal Camera');
+    assert.equal(thermal.spec, 'TKTI 21 · SKF · 1 Set · Milik P&C');
+    assert.deepEqual(thermal.attrs, { model: 'TKTI 21', brand: 'SKF', qty: 1, qty_unit: 'Set', note: 'Milik P&C' });
+    assert.equal(thermal.good_label, 'Ya');
+    assert.equal(thermal.needs_photo, false);
+    // alat lama tetap, tidak dobel (Current Clamp 337 sudah ada sejak awal)
+    assert.equal(items.filter((i) => i.text === 'Current Clamp').length, 1);
+    assert.equal(items.find((i) => i.text === 'Current Clamp').spec, '337 · FLUKE · 1 Unit');
+
+    // dijalankan lagi (mis. server restart / bendera terhapus): tidak menambah apa-apa
+    await db.query(`DELETE FROM settings WHERE key = '_upgrade_tools_pdf_2026_11'`);
+    await (await import('../src/forms/tools.js')).addToolsFromPdf(() => {});
+    assert.equal((await cl()).flatMap((s) => s.items).length, 115);
+
+    // tambah satu alat: keterangan disusun dari data alat
+    const one = await api('POST', '/api/forms/tools_monthly/items', {
+      body: { section_id: secs[0].id, label: '116', text: 'Tang Ampere Uji', kind: 'check', severity: 'fix', good_label: 'Ya', bad_label: 'Tidak', needs_photo: false,
+        attrs: { model: 'X-1', brand: 'UJI', qty: 2, qty_unit: 'Pcs', note: null } },
+    });
+    assert.equal(one.status, 201);
+    secs = await cl();
+    let it = secs[0].items.find((i) => i.id === one.json.id);
+    assert.equal(it.spec, 'X-1 · UJI · 2 Pcs');
+    // geser urutan / nonaktifkan tanpa mengirim attrs: data alat tetap
+    const body = { section_id: it.section_id, label: it.label, text: it.text, spec: it.spec, kind: 'check', severity: 'fix', good_label: 'Ya', bad_label: 'Tidak', needs_photo: false };
+    assert.equal((await api('PUT', `/api/forms/tools_monthly/items/${it.id}`, { body: { ...body, move: 'up' } })).status, 200);
+    it = (await cl())[0].items.find((i) => i.id === one.json.id);
+    assert.deepEqual(it.attrs, { model: 'X-1', brand: 'UJI', qty: 2, qty_unit: 'Pcs', note: null });
+    assert.equal(it.spec, 'X-1 · UJI · 2 Pcs');
+    // ubah data alat: keterangan ikut berubah
+    await api('PUT', `/api/forms/tools_monthly/items/${it.id}`, { body: { ...body, attrs: { model: null, brand: 'UJI', qty: 1, qty_unit: 'Set' } } });
+    it = (await cl())[0].items.find((i) => i.id === one.json.id);
+    assert.equal(it.spec, 'UJI · 1 Set');
+
+    // tempel dari Excel ke bagian baru; nomor melanjutkan, pilihan mengikuti alat lain (Ya / Tidak, tanpa foto wajib)
+    const paste = { section_title: 'Alat uji tambahan', subject_id: esua.id, items: [
+      { text: 'Digital Clamp Meter', attrs: { model: '376 FC', brand: 'FLUKE', qty: 1, qty_unit: 'Unit' } },
+      { text: 'Kabel Roll 50 m', attrs: { brand: null, qty: 2, qty_unit: 'Roll', note: 'Gudang B' } },
+    ] };
+    assert.equal((await api('POST', '/api/forms/tools_monthly/items/bulk', { as: 'tek', body: paste })).status, 403);
+    assert.equal((await api('POST', '/api/forms/tools_monthly/items/bulk', { body: { ...paste, items: [] } })).status, 422);
+    const bulk = await api('POST', '/api/forms/tools_monthly/items/bulk', { body: paste });
+    assert.equal(bulk.status, 201);
+    assert.equal(bulk.json.ids.length, 2);
+    secs = await cl();
+    const added = secs.find((s) => s.title === 'Alat uji tambahan');
+    assert.equal(added.subject_id, esua.id);
+    assert.deepEqual(added.items.map((i) => [i.label, i.text, i.spec, i.good_label, i.bad_label, i.needs_photo]), [
+      ['117', 'Digital Clamp Meter', '376 FC · FLUKE · 1 Unit', 'Ya', 'Tidak', false],
+      ['118', 'Kabel Roll 50 m', '2 Roll · Gudang B', 'Ya', 'Tidak', false],
+    ]);
+    // tempel lagi ke bagian yang sama (lewat section_id)
+    const again = await api('POST', '/api/forms/tools_monthly/items/bulk', { body: { section_id: added.id, items: [{ text: 'Senter Kepala', attrs: { qty: 1, qty_unit: 'Pcs' } }] } });
+    assert.equal(again.status, 201);
+    assert.equal((await cl()).find((s) => s.id === added.id).items.at(-1).label, '119');
+    // lokasi baru menyalin daftar alat ESUA lengkap dengan data alatnya
+    const copy = await api('POST', '/api/forms/tools_monthly/subjects', { body: { site_id: site.BMO, name: 'Gudang Tools Binungan', copy_from: esua.id } });
+    assert.equal(copy.status, 201);
+    const bmo = (await api('GET', `/api/forms/tools_monthly/checklist?subject_id=${copy.json.id}&all=1`)).json.sections.flatMap((s) => s.items);
+    assert.equal(bmo.length, 119);
+    assert.deepEqual(bmo.find((i) => i.text === 'Thermal Camera').attrs, thermal.attrs);
+    // bersihkan supaya uji lain tetap melihat satu lokasi tools
+    await db.query('DELETE FROM form_subjects WHERE id = $1', [copy.json.id]);
   });
 
   test('rekap / dashboard: tren, kepatuhan, temuan terbanyak, per objek, per site', async () => {

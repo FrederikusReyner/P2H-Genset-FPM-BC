@@ -433,6 +433,11 @@
   gap: 4px;
   margin-top: 4px;
 }
+.manitems__spec {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
 
 /* ---------- cetak (Cetak / PDF di halaman detail) ---------- */
 @media print {

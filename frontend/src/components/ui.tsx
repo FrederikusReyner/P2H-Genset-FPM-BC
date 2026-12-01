@@ -246,7 +246,9 @@ export function Sheet({
     };
     window.addEventListener('keydown', onKey);
     const t = window.setTimeout(() => {
-      const el = ref.current?.querySelector<HTMLElement>('[data-autofocus], input, textarea, select, button.btn');
+      // isian bertanda data-autofocus didahulukan, walau letaknya bukan yang pertama
+      const el =
+        ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('input, textarea, select, button.btn');
       el?.focus();
     }, 30);
     return () => {

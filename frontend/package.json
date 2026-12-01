@@ -2,7 +2,7 @@
   "name": "p2h-genset-web",
   "version": "1.0.0",
   "private": true,
-  "description": "Aplikasi web P2H Genset (PWA) - Berau Coal / MTL",
+  "description": "Aplikasi web P2H Fixed Plant (PWA) - Berau Coal / MTL",
   "type": "module",
   "scripts": {
     "dev": "vite",

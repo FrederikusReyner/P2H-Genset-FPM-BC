@@ -73,7 +73,7 @@ export async function buildFormPdf(id) {
   const doc = new PDFDocument({
     size: 'A4',
     margin: 0,
-    info: { Title: `${TITLE} - ${data.header.no_unit}`, Author: 'P2H Genset', Subject: `P2H ${data.header.hari_tgl} Shift ${data.header.shift}` },
+    info: { Title: `${TITLE} - ${data.header.no_unit}`, Author: 'P2H Fixed Plant', Subject: `P2H ${data.header.hari_tgl} Shift ${data.header.shift}` },
   });
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
@@ -327,7 +327,7 @@ export async function buildFormPdf(id) {
   txt(doc, `P2H #${f.id} · ${data.header.no_unit} · Shift ${data.header.shift} · ${data.long_date}`, M + 120, fy, CW - 240, {
     size: 6.4, color: '#777777', align: 'center',
   });
-  txt(doc, `Dikirim ${data.stamp} · dibuat oleh aplikasi P2H Genset`, PAGE_W - M - 230, fy, 230, {
+  txt(doc, `Dikirim ${data.stamp} · dibuat oleh aplikasi P2H Fixed Plant`, PAGE_W - M - 230, fy, 230, {
     size: 6.4, color: '#777777', align: 'right',
   });
 

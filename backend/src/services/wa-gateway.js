@@ -211,7 +211,7 @@ async function openSocket({ pairing = false } = {}) {
     const s = B.makeWASocket({
       auth: { creds: a.creds, keys: B.makeCacheableSignalKeyStore(a.keys, logger) },
       logger,
-      browser: ['P2H Genset', 'Chrome', '1.0.0'], // nama yang tampil di daftar "Perangkat tertaut" di HP
+      browser: ['P2H Fixed Plant', 'Chrome', '1.0.0'], // nama yang tampil di daftar "Perangkat tertaut" di HP
       ...(waVersion ? { version: waVersion } : {}),
       markOnlineOnConnect: false, // HP tetap menerima notifikasi seperti biasa
       // riwayat lengkap tidak diminta. Sinkronisasi awal bawaan tetap jalan (tanpanya sesi tidak stabil),
@@ -427,7 +427,7 @@ export async function cancelPairing() {
 
 /**
  * Putuskan tautan: minta WhatsApp mencabut perangkat ini, lalu hapus sesi dari database.
- * clean = false berarti WhatsApp tidak bisa dihubungi; sesi tetap dihapus, tapi perangkat "P2H Genset"
+ * clean = false berarti WhatsApp tidak bisa dihubungi; sesi tetap dihapus, tapi perangkat "P2H Fixed Plant" (atau "P2H Genset")
  * masih tercantum di HP dan perlu dicabut sendiri di sana.
  */
 export async function logoutGateway() {

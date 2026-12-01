@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title P2H Genset - uji coba di komputer sendiri
+title P2H Fixed Plant - uji coba di komputer sendiri
 cd /d "%~dp0"
 
 set "DEMO=ASK"
@@ -10,7 +10,7 @@ if /i "%~1"=="/demo" set "DEMO=YES"
 if /i "%~1"=="/tanpa-demo" set "DEMO=NO"
 
 echo ============================================================
-echo   P2H GENSET - uji coba di komputer sendiri
+echo   P2H FIXED PLANT - uji coba di komputer sendiri
 echo ============================================================
 echo.
 

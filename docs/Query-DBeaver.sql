@@ -1,5 +1,5 @@
 -- =====================================================================
--- P2H GENSET - kumpulan query untuk DBeaver (HANYA MEMBACA, tidak mengubah data)
+-- P2H FIXED PLANT - kumpulan query untuk DBeaver (HANYA MEMBACA, tidak mengubah data)
 --
 -- Cara pakai:
 --   1. Sambungkan DBeaver ke database (lihat Panduan Deploy, Langkah 10).

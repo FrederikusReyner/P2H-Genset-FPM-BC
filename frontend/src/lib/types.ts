@@ -454,6 +454,17 @@ export interface FormType {
   wa_verify: boolean;
   wa_group_id?: string | null;
   wa_group_name?: string | null;
+  /** 'tools' = butir berupa alat (nama, model / type / P/N, merek, jumlah, satuan) */
+  item_layout?: 'default' | 'tools';
+}
+
+/** Data alat pada butir form tools. Keterangan (spec) disusun dari sini. */
+export interface ToolAttrs {
+  model: string | null;
+  brand: string | null;
+  qty: number | null;
+  qty_unit: string | null;
+  note: string | null;
 }
 
 export interface FormSubject {
@@ -502,6 +513,7 @@ export interface FormItem {
   required: boolean;
   needs_photo: boolean;
   is_active: boolean;
+  attrs?: ToolAttrs | null;
 }
 
 export interface FormSection {

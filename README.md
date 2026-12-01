@@ -1,6 +1,6 @@
-# P2H Genset - Berau Coal / MTL
+# P2H Fixed Plant - Berau Coal / MTL
 
-Aplikasi web (bisa dipasang di HP seperti aplikasi biasa) untuk P2H genset: 5 site (Binungan, Suaran, Gurimbang, Lati, Sambarata), 25 genset produksi (ditambah 20 unit arsip PMMR yang hanya ikut di rekap Excel), 30 butir cek. Ada dashboard, foto kerusakan, verifikasi pengawas, rekap mingguan / bulanan / tahunan, **rekap Excel PMMR** (status genset, data unit, PH, hour meter), unduh PDF / Word / Excel, dan notifikasi ke HP.
+Aplikasi web **P2H Fixed Plant** (dulu bernama P2H Genset; bisa dipasang di HP seperti aplikasi biasa) untuk P2H genset dan form inspeksi fixed plant lain: 5 site (Binungan, Suaran, Gurimbang, Lati, Sambarata), 25 genset produksi (ditambah 20 unit arsip PMMR yang hanya ikut di rekap Excel), 30 butir cek. Ada dashboard, foto kerusakan, verifikasi pengawas, rekap mingguan / bulanan / tahunan, **rekap Excel PMMR** (status genset, data unit, PH, hour meter), unduh PDF / Word / Excel, dan notifikasi ke HP.
 
 > Panduan Word yang lengkap ada di folder `docs` (Panduan Deploy dan Panduan Singkat Pemakai). README ini ringkasannya. Semua perintah dan isian di bawah sudah dicoba di komputer ini. Yang BELUM dicoba: pasang sungguhan di Render / Aiven (butuh akun Anda), dan tes di iPhone / Android asli.
 

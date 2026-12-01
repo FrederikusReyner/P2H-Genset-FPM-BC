@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title P2H Genset - buat kunci rahasia
+title P2H Fixed Plant - buat kunci rahasia
 cd /d "%~dp0backend"
 
 where node >nul 2>nul

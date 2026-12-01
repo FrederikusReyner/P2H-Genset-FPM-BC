@@ -1,13 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
 import { Confirm, ErrorBox, Field, PageHead, SectionTitle, Segmented, Sheet, Spinner } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { useMeta } from '../../lib/hooks';
-import { PERIOD_TEXT, SEVERITY_TEXT, limitText, useFormChecklist, useFormOverview , lowerFirst } from '../../lib/forms';
+import {
+  PERIOD_TEXT,
+  SEVERITY_TEXT,
+  TOOL_UNITS,
+  limitText,
+  lowerFirst,
+  nextItemNo,
+  parseToolPaste,
+  toolAttrs,
+  toolSpec,
+  useFormChecklist,
+  useFormOverview,
+} from '../../lib/forms';
 import { useToast } from '../../lib/toast';
-import type { FormItem, FormItemKind, FormPeriod, FormSection, FormSeverity, FormSubject, FormType } from '../../lib/types';
+import type { FormItem, FormItemKind, FormPeriod, FormSection, FormSeverity, FormSubject, FormType, ToolAttrs } from '../../lib/types';
 import { SiteChips, useFormSite } from './SiteChips';
 
 /** Kelola (admin): pengaturan form, objek yang diperiksa, dan daftar butir cek. */
@@ -435,8 +447,19 @@ function ChecklistPanel({
   const [item, setItem] = useState<{ item: FormItem | null; section: FormSection } | null>(null);
   const [sec, setSec] = useState<FormSection | 'new' | null>(null);
   const [delSec, setDelSec] = useState<FormSection | null>(null);
+  const [bulk, setBulk] = useState(false);
+  const isTools = t.item_layout === 'tools';
   // hanya bagian milik pilihan ini yang bisa diubah di sini
   const sections = (cl.data?.sections ?? []).filter((s) => (scope ? s.subject_id === scope : s.subject_id == null));
+  const nextNo = nextItemNo(sections);
+  const scopeName = scope ? subjects.find((s) => s.id === scope)?.name ?? '' : `semua ${lowerFirst(t.subject_label)}`;
+  // form tools: daftar alat ada di tiap lokasi, jadi langsung buka lokasi pertama
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (autoPicked.current || !isTools || scope != null || sharedCount > 0 || !subjects.length) return;
+    autoPicked.current = true;
+    setScope(subjects[0].id);
+  }, [isTools, scope, sharedCount, subjects, setScope]);
 
   const move = async (it: FormItem, dir: 'up' | 'down') => {
     try {
@@ -476,14 +499,25 @@ function ChecklistPanel({
   return (
     <section className="card fcard">
       <SectionTitle
-        hint="Butir umum berlaku untuk semua objek; butir khusus hanya untuk satu objek (mis. safety device per conveyor)."
+        hint={
+          isTools
+            ? `Pilih ${lowerFirst(t.subject_label)} dulu, lalu tekan "Tambah alat" di bagian yang sesuai, atau "Tempel dari Excel" untuk banyak alat sekaligus.`
+            : 'Butir umum berlaku untuk semua objek; butir khusus hanya untuk satu objek (mis. safety device per conveyor).'
+        }
         right={
-          <button type="button" className="btn btn--sm btn--primary" onClick={() => setSec('new')}>
-            <Icon name="plus" size={16} /> Bagian baru
-          </button>
+          <div className="row row--wrap">
+            {isTools && (
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setBulk(true)}>
+                <Icon name="table" size={16} /> Tempel dari Excel
+              </button>
+            )}
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => setSec('new')}>
+              <Icon name="plus" size={16} /> Bagian baru
+            </button>
+          </div>
         }
       >
-        Daftar butir cek
+        {isTools ? 'Daftar alat' : 'Daftar butir cek'}
       </SectionTitle>
       <div className="chips chips--wrap" role="tablist" aria-label="Berlaku untuk">
         <button type="button" role="tab" aria-selected={scope === null} className={`fchip ${scope === null ? 'is-on' : ''}`} onClick={() => setScope(null)}>
@@ -497,7 +531,15 @@ function ChecklistPanel({
       </div>
       {cl.isLoading && <Spinner />}
       {cl.error && <ErrorBox error={cl.error} />}
-      {cl.data && sections.length === 0 && <div className="muted small">Belum ada bagian di sini. Tekan "Bagian baru".</div>}
+      {cl.data && sections.length === 0 && (
+        <div className="muted small">
+          {isTools && scope == null && subjects.length
+            ? `Daftar alat ada di tiap ${lowerFirst(t.subject_label)}. Pilih ${lowerFirst(t.subject_label)} di atas.`
+            : isTools
+              ? 'Belum ada alat di sini. Tekan "Tempel dari Excel" untuk memasukkan daftar alat, atau "Bagian baru" lalu "Tambah alat".'
+              : 'Belum ada bagian di sini. Tekan "Bagian baru".'}
+        </div>
+      )}
       {sections.map((s, si) => (
         <div key={s.id} className="mansec">
           <header className="mansec__head">
@@ -526,6 +568,7 @@ function ChecklistPanel({
                 <span className="manitems__no mono">{it.label ?? ''}</span>
                 <span className="grow">
                   {it.text}
+                  {it.spec && <span className="manitems__spec">{it.spec}</span>}
                   <span className="manitems__tags">
                     <span className="chip chip--idle">{it.kind === 'check' ? `${it.good_label} / ${it.bad_label}` : it.kind === 'measure' ? `Ukur${it.unit ? ` (${it.unit})` : ''}` : 'Isian'}</span>
                     {it.kind !== 'input' && <span className={`chip chip--${it.severity === 'stop' ? 'stop' : it.severity === 'fix' ? 'warn' : 'idle'}`}>{SEVERITY_TEXT[it.severity]}</span>}
@@ -550,12 +593,13 @@ function ChecklistPanel({
             ))}
           </ol>
           <button type="button" className="btn btn--sm btn--ghost" onClick={() => setItem({ item: null, section: s })}>
-            <Icon name="plus" size={14} /> Tambah butir
+            <Icon name="plus" size={14} /> {isTools ? 'Tambah alat' : 'Tambah butir'}
           </button>
         </div>
       ))}
       <SectionSheet code={code} target={sec} subjectId={scope} onClose={() => setSec(null)} />
-      <ItemSheet code={code} t={t} target={item} sections={sections} onClose={() => setItem(null)} />
+      <ItemSheet code={code} t={t} target={item} sections={sections} nextNo={nextNo} onClose={() => setItem(null)} />
+      {isTools && <ToolPasteSheet code={code} open={bulk} sections={sections} subjectId={scope} scopeName={scopeName} nextNo={nextNo} onClose={() => setBulk(false)} />}
       <Confirm open={!!delSec} danger title="Hapus bagian kosong ini?" body={<>Bagian "{delSec?.title}" akan dihapus.</>} confirmLabel="Hapus" onClose={() => setDelSec(null)} onConfirm={() => void removeSec()} />
     </section>
   );
@@ -653,12 +697,81 @@ function itemBody(it: FormItem) {
     required: it.required,
     needs_photo: it.needs_photo,
     is_active: it.is_active,
+    // attrs sengaja tidak dikirim: server menyimpan data alat yang lama (geser urutan / nonaktifkan saja)
   };
 }
 
-function ItemSheet({ code, t, target, sections, onClose }: { code: string; t: FormType; target: { item: FormItem | null; section: FormSection } | null; sections: FormSection[]; onClose: () => void }) {
+const NO_TOOL = { model: '', brand: '', qty: '', qty_unit: '', note: '' };
+type ToolForm = typeof NO_TOOL;
+const toolForm = (a: ToolAttrs): ToolForm => ({
+  model: a.model ?? '',
+  brand: a.brand ?? '',
+  qty: a.qty != null ? String(a.qty).replace('.', ',') : '',
+  qty_unit: a.qty_unit ?? '',
+  note: a.note ?? '',
+});
+function toolBody(f: ToolForm): ToolAttrs | null {
+  const q = f.qty.trim().replace(',', '.');
+  const a: ToolAttrs = {
+    model: f.model.trim() || null,
+    brand: f.brand.trim() || null,
+    qty: q && Number.isFinite(Number(q)) ? Number(q) : null,
+    qty_unit: f.qty_unit.trim() || null,
+    note: f.note.trim() || null,
+  };
+  return Object.values(a).some((v) => v != null) ? a : null;
+}
+
+/** Isian data alat: model / type / P/N, merek, jumlah, satuan, keterangan tetap. */
+function ToolFields({ v, set }: { v: ToolForm; set: (v: ToolForm) => void }) {
+  const qtyBad = v.qty.trim() !== '' && !Number.isFinite(Number(v.qty.trim().replace(',', '.')));
+  return (
+    <>
+      <div className="grid2">
+        <Field label="Model / Type / P/N (boleh kosong)" htmlFor="tmd" hint="mis. KEW 3127, 900-PH 2">
+          <input id="tmd" className="input" value={v.model} maxLength={120} onChange={(e) => set({ ...v, model: e.target.value })} />
+        </Field>
+        <Field label="Merek (boleh kosong)" htmlFor="tbr" hint="mis. FLUKE, ELORA, KRISBOW">
+          <input id="tbr" className="input" value={v.brand} maxLength={60} onChange={(e) => set({ ...v, brand: e.target.value })} />
+        </Field>
+        <Field label="Jumlah" htmlFor="tqt" hint={qtyBad ? 'Tulis angka saja, mis. 1 atau 2' : undefined}>
+          <input id="tqt" className="input mono" inputMode="decimal" value={v.qty} maxLength={8} onChange={(e) => set({ ...v, qty: e.target.value })} />
+        </Field>
+        <Field label="Satuan" htmlFor="tun" hint="Unit, Pcs, Set, Psg, ...">
+          <input id="tun" className="input" list="tool-units" value={v.qty_unit} maxLength={20} onChange={(e) => set({ ...v, qty_unit: e.target.value })} />
+          <datalist id="tool-units">
+            {TOOL_UNITS.map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
+        </Field>
+      </div>
+      <Field label="Keterangan tetap (boleh kosong)" htmlFor="tnt" hint="mis. Milik P&C, nomor aset">
+        <input id="tnt" className="input" value={v.note} maxLength={120} onChange={(e) => set({ ...v, note: e.target.value })} />
+      </Field>
+    </>
+  );
+}
+
+function ItemSheet({
+  code,
+  t,
+  target,
+  sections,
+  nextNo,
+  onClose,
+}: {
+  code: string;
+  t: FormType;
+  target: { item: FormItem | null; section: FormSection } | null;
+  sections: FormSection[];
+  nextNo: string;
+  onClose: () => void;
+}) {
   const refresh = useRefresh();
   const toast = useToast();
+  const isTools = t.item_layout === 'tools';
+  const [tool, setTool] = useState<ToolForm>(NO_TOOL);
   const blank = {
     section_id: 0,
     label: '',
@@ -705,11 +818,22 @@ function ItemSheet({ code, t, target, sections, onClose }: { code: string; t: Fo
             needs_photo: it.needs_photo,
             is_active: it.is_active,
           }
-        : // butir baru: ikuti pilihan Baik/Tidak butir lain di bagian itu
-          { ...blank, section_id: target.section.id, good_label: sib?.good_label ?? 'Baik', bad_label: sib?.bad_label ?? 'Rusak', severity: sib?.severity ?? 'fix', label: String(target.section.items.length + 1) },
+        : // butir baru: ikuti pilihan Baik/Tidak butir lain di bagian itu (alat: Ya / Tidak, tanpa foto wajib)
+          {
+            ...blank,
+            section_id: target.section.id,
+            good_label: sib?.good_label ?? (isTools ? 'Ya' : 'Baik'),
+            bad_label: sib?.bad_label ?? (isTools ? 'Tidak' : 'Rusak'),
+            severity: sib?.severity ?? 'fix',
+            needs_photo: sib?.needs_photo ?? (isTools ? false : t.photo_required),
+            // alat bernomor urut lanjut (73, 74, ...); butir biasa per bagian
+            label: isTools ? nextNo : String(target.section.items.length + 1),
+          },
     );
+    setTool(it ? toolForm(toolAttrs(it)) : { ...NO_TOOL, qty: isTools ? '1' : '', qty_unit: isTools ? 'Pcs' : '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
+  const toolPreview = isTools ? toolSpec(toolBody(tool)) : '';
   const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')));
   const save = async () => {
     const min = num(v.min);
@@ -737,12 +861,14 @@ function ItemSheet({ code, t, target, sections, onClose }: { code: string; t: Fo
       required: v.required,
       needs_photo: v.needs_photo,
       is_active: v.is_active,
+      // alat: keterangan disusun server dari model / merek / jumlah / satuan
+      ...(isTools ? { attrs: toolBody(tool) } : {}),
     };
     try {
       if (target?.item) await api.put(`/api/forms/${code}/items/${target.item.id}`, body);
       else await api.post(`/api/forms/${code}/items`, body);
       await refresh();
-      toast.push({ title: 'Butir tersimpan', tone: 'ok' });
+      toast.push({ title: isTools ? 'Alat tersimpan' : 'Butir tersimpan', tone: 'ok' });
       onClose();
     } catch (e) {
       setErr(errText(e));
@@ -755,7 +881,7 @@ function ItemSheet({ code, t, target, sections, onClose }: { code: string; t: Fo
       open={!!target}
       onClose={onClose}
       wide
-      title={target?.item ? 'Ubah butir' : 'Butir baru'}
+      title={isTools ? (target?.item ? 'Ubah alat' : 'Tambah alat') : target?.item ? 'Ubah butir' : 'Butir baru'}
       footer={
         <>
           <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
@@ -782,12 +908,23 @@ function ItemSheet({ code, t, target, sections, onClose }: { code: string; t: Fo
             </select>
           </Field>
         </div>
-        <Field label="Butir yang diperiksa" htmlFor="itx">
+        <Field label={isTools ? 'Nama peralatan' : 'Butir yang diperiksa'} htmlFor="itx" hint={isTools ? 'mis. Thermal Camera, Kunci Pas/Ring 10' : undefined}>
           <input id="itx" className="input" value={v.text} maxLength={300} onChange={(e) => setV({ ...v, text: e.target.value })} data-autofocus />
         </Field>
-        <Field label="Keterangan tambahan (boleh kosong)" htmlFor="isp" hint="mis. model / merek / jumlah, atau KW motor">
-          <input id="isp" className="input" value={v.spec} maxLength={200} onChange={(e) => setV({ ...v, spec: e.target.value })} />
-        </Field>
+        {isTools ? (
+          <>
+            <ToolFields v={tool} set={setTool} />
+            {toolPreview && (
+              <div className="small muted">
+                Tampil di form: <b>{v.text.trim() || '…'}</b> · {toolPreview}
+              </div>
+            )}
+          </>
+        ) : (
+          <Field label="Keterangan tambahan (boleh kosong)" htmlFor="isp" hint="mis. model / merek / jumlah, atau KW motor">
+            <input id="isp" className="input" value={v.spec} maxLength={200} onChange={(e) => setV({ ...v, spec: e.target.value })} />
+          </Field>
+        )}
         <Field label="Jenis isian">
           <Segmented
             label="Jenis isian"
@@ -884,6 +1021,166 @@ function ItemSheet({ code, t, target, sections, onClose }: { code: string; t: Fo
           <input type="checkbox" checked={v.is_active} onChange={(e) => setV({ ...v, is_active: e.target.checked })} />
           <span>Aktif (muncul di form)</span>
         </label>
+        {err && <div className="banner banner--stop">{err}</div>}
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------- tempel daftar alat dari Excel ---------- */
+
+const NEW_SECTION = -1;
+
+/**
+ * Tambah banyak alat sekaligus: blok kolom di Excel (Nama · Model · Merek · Jumlah · Satuan · Keterangan),
+ * salin, lalu tempel di sini. Nomor alat melanjutkan nomor terakhir.
+ */
+function ToolPasteSheet({
+  code,
+  open,
+  sections,
+  subjectId,
+  scopeName,
+  nextNo,
+  onClose,
+}: {
+  code: string;
+  open: boolean;
+  sections: FormSection[];
+  subjectId: number | null;
+  scopeName: string;
+  nextNo: string;
+  onClose: () => void;
+}) {
+  const refresh = useRefresh();
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [secId, setSecId] = useState<number>(NEW_SECTION);
+  const [secTitle, setSecTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setText('');
+    setErr(null);
+    setSecTitle('');
+    setSecId(sections[0]?.id ?? NEW_SECTION);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const parsed = useMemo(() => parseToolPaste(text), [text]);
+  const first = Number(nextNo) || 1;
+  const needTitle = secId === NEW_SECTION && !secTitle.trim();
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api.post<{ ids: number[] }>(`/api/forms/${code}/items/bulk`, {
+        ...(secId === NEW_SECTION ? { section_title: secTitle.trim(), subject_id: subjectId } : { section_id: secId }),
+        items: parsed.rows,
+      });
+      await refresh();
+      toast.push({ title: `${r.ids.length} alat ditambahkan`, body: `Ke ${scopeName}.`, tone: 'ok' });
+      onClose();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      wide
+      title="Tempel daftar alat dari Excel"
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
+            Batal
+          </button>
+          <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={busy || !parsed.rows.length || needTitle}>
+            {busy ? 'Menyimpan…' : parsed.rows.length ? `Tambahkan ${parsed.rows.length} alat` : 'Tambahkan'}
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <div className="banner banner--info">
+          <Icon name="table" size={18} />
+          <div className="grow small">
+            Di Excel, blok kolom <b>Nama peralatan · Model / Type / P/N · Merek · Jumlah · Satuan</b> (boleh ditambah kolom <b>Keterangan</b>), tekan
+            Ctrl+C, lalu tempel (Ctrl+V) di kotak bawah. Kolom No. di depan dan baris judul boleh ikut, nanti dilewati. Alat masuk ke{' '}
+            <b>{scopeName}</b>, nomornya mulai {first}.
+          </div>
+        </div>
+        <div className="grid2">
+          <Field label="Masuk ke bagian">
+            <select className="input" value={secId} onChange={(e) => setSecId(Number(e.target.value))}>
+              {sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+              <option value={NEW_SECTION}>+ Bagian baru…</option>
+            </select>
+          </Field>
+          {secId === NEW_SECTION ? (
+            <Field label="Judul bagian baru" htmlFor="pst">
+              <input id="pst" className="input" value={secTitle} maxLength={120} placeholder="mis. Peralatan, Kunci pas / ring" onChange={(e) => setSecTitle(e.target.value)} />
+            </Field>
+          ) : (
+            <span />
+          )}
+        </div>
+        <Field label="Daftar alat" htmlFor="ptx">
+          <textarea
+            id="ptx"
+            className="input textarea mono"
+            rows={7}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={'Thermal Camera\tTKTI 21\tSKF\t1\tSet\tMilik P&C\nKunci Filter\t\tTENKA\t1\tPcs'}
+            data-autofocus
+          />
+        </Field>
+        {parsed.rows.length > 0 && (
+          <div className="tableview__scroll">
+            <table className="table table--tight">
+              <thead>
+                <tr>
+                  <th className="num">No.</th>
+                  <th>Nama peralatan</th>
+                  <th>Model / Type / P/N</th>
+                  <th>Merek</th>
+                  <th className="num">Jumlah</th>
+                  <th>Satuan</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {parsed.rows.slice(0, 100).map((r, i) => (
+                  <tr key={i}>
+                    <td className="num mono">{first + i}</td>
+                    <td>{r.text}</td>
+                    <td className="small">{r.attrs.model ?? '—'}</td>
+                    <td className="small">{r.attrs.brand ?? '—'}</td>
+                    <td className="num">{r.attrs.qty ?? '—'}</td>
+                    <td className="small">{r.attrs.qty_unit ?? '—'}</td>
+                    <td className="small">{r.attrs.note ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {parsed.rows.length > 100 && <div className="small muted">… dan {parsed.rows.length - 100} alat lagi.</div>}
+          </div>
+        )}
+        {parsed.rows.length > 300 && <div className="banner banner--warn">Paling banyak 300 alat sekali tambah. Bagi menjadi beberapa kali tempel.</div>}
+        {parsed.skipped.length > 0 && (
+          <div className="small muted">
+            {parsed.skipped.length} baris dilewati karena nama alatnya kosong: {parsed.skipped.slice(0, 3).join(' / ')}
+            {parsed.skipped.length > 3 ? ' …' : ''}
+          </div>
+        )}
         {err && <div className="banner banner--stop">{err}</div>}
       </div>
     </Sheet>

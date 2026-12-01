@@ -115,7 +115,7 @@ export async function sendTestToGroup(byName) {
   try {
     await sendText(
       st.target.id,
-      `✅ *Tes P2H Genset*\nKalau pesan ini muncul, kabar temuan P2H ke grup ini sudah berfungsi.${byName ? `\nDikirim oleh: ${byName}` : ''}`,
+      `✅ *Tes P2H Fixed Plant*\nKalau pesan ini muncul, kabar temuan P2H ke grup ini sudah berfungsi.${byName ? `\nDikirim oleh: ${byName}` : ''}`,
     );
     return { ok: true };
   } catch (err) {

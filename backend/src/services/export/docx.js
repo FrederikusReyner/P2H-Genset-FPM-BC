@@ -275,7 +275,7 @@ export async function buildFormDocx(id) {
   kids.push(
     para(
       [
-        run(`${FORM_REV}  ·  P2H #${f.id} · ${data.header.no_unit} · Shift ${data.header.shift} · ${data.long_date}  ·  Dikirim ${data.stamp}  ·  dibuat oleh aplikasi P2H Genset`, { size: 11, color: '777777' }),
+        run(`${FORM_REV}  ·  P2H #${f.id} · ${data.header.no_unit} · Shift ${data.header.shift} · ${data.long_date}  ·  Dikirim ${data.stamp}  ·  dibuat oleh aplikasi P2H Fixed Plant`, { size: 11, color: '777777' }),
       ],
       { before: 20 },
     ),
@@ -318,7 +318,7 @@ export async function buildFormDocx(id) {
   }
 
   const doc = new Document({
-    creator: 'P2H Genset',
+    creator: 'P2H Fixed Plant',
     title: `${TITLE} - ${data.header.no_unit}`,
     description: `P2H ${data.header.hari_tgl} Shift ${data.header.shift}`,
     styles: { default: { document: { run: { font: FONT, size: 15 } } } },

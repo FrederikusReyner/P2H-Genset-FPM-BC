@@ -87,7 +87,7 @@ Server aplikasi ini sendiri yang tersambung ke WhatsApp, sebagai **perangkat ter
 
 Sebaiknya pakai **grup khusus kabar P2H**. Server membuka pesan di grup tujuan (dibutuhkan agar sesi kirim ke grup tetap sah; isinya hanya lewat di memori dan tidak disimpan), jadi diskusi lebih baik di grup lain.
 
-Di HP, perangkatnya tercantum sebagai **P2H Genset** di daftar Perangkat tertaut.
+Di HP, perangkatnya tercantum sebagai **P2H Fixed Plant** di daftar Perangkat tertaut (tautan lama sebelum Desember 2026: **P2H Genset**).
 
 ## Kalau pesan tidak sampai
 

@@ -2,7 +2,7 @@
   "name": "p2h-genset-api",
   "version": "1.0.0",
   "private": true,
-  "description": "Server (API) aplikasi P2H Genset - Berau Coal / MTL",
+  "description": "Server (API) aplikasi P2H Fixed Plant - Berau Coal / MTL",
   "type": "module",
   "engines": {
     "node": ">=20.12.0 <25"

@@ -22,7 +22,7 @@ export async function buildFormXlsx(id) {
   const f = data.form;
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'P2H Genset';
+  wb.creator = 'P2H Fixed Plant';
   wb.created = new Date();
   const ws = wb.addWorksheet('P2H', {
     views: [{ showGridLines: false }],
@@ -231,7 +231,7 @@ export async function buildFormXlsx(id) {
   }
   r = top + SH + 1;
   ws.mergeCells(`A${r}:G${r}`);
-  ws.getCell(`A${r}`).value = `${FORM_REV}  ·  P2H #${f.id} · ${data.header.no_unit} · Shift ${data.header.shift} · ${data.long_date}  ·  Dikirim ${data.stamp}  ·  dibuat oleh aplikasi P2H Genset`;
+  ws.getCell(`A${r}`).value = `${FORM_REV}  ·  P2H #${f.id} · ${data.header.no_unit} · Shift ${data.header.shift} · ${data.long_date}  ·  Dikirim ${data.stamp}  ·  dibuat oleh aplikasi P2H Fixed Plant`;
   ws.getCell(`A${r}`).font = font({ size: 7, color: { argb: 'FF777777' } });
   ws.pageSetup.printArea = `A1:G${r}`;
 

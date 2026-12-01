@@ -154,7 +154,7 @@ export function createApp() {
     console.log(`[web] menyajikan tampilan aplikasi dari ${config.webDir}`);
   } else {
     app.get('/', (_req, res) => {
-      res.type('text/plain').send('P2H Genset API berjalan. Buka aplikasi web untuk memakainya.');
+      res.type('text/plain').send('P2H Fixed Plant API berjalan. Buka aplikasi web untuk memakainya.');
     });
   }
 

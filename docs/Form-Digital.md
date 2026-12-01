@@ -10,7 +10,7 @@ Sesudah masuk, aplikasi membuka layar **Pilih form**. P2H Genset tetap seperti s
 
 | Form | Periode | Objek | Isi awal |
 |---|---|---|---|
-| Inspeksi Tools & Equipment | per kuartal | Electric Suaran (ESUA) | 72 tools, kondisi Ya/Tidak |
+| Inspeksi Tools & Equipment | per kuartal | Electric Suaran (ESUA) | 115 tools (72 awal + 43 dari form inspeksi 1 Desember 2026), kondisi Ya/Tidak |
 | Pengukuran Arus Motor | bulanan | Suaran | 40 motor, arus R/S/T kosongan & muatan, batas = arus maks |
 | Safety Device Mingguan | mingguan | CV-10, 11, 12, 13, 14, 15, 18, 19 | daftar safety device per conveyor, Fungsi/Tidak |
 | Pengujian Metal Catcher | mingguan | Unit (admin menambahkan) | 5 ukuran plat, Ketarik/Tidak |
@@ -70,6 +70,17 @@ Buka form → menu **Kelola**:
 - **Pengaturan form**: nama, periode (shift / harian / mingguan / bulanan / per kuartal / per semester / sesuai kebutuhan), batas jam perbaikan, sebutan pengisi & pemeriksa, aktif / tidak.
 - **Objek**: tambah / ubah / nonaktifkan (unit LV, conveyor, generator, ...). Objek baru bisa **menyalin daftar butir** dari objek lain (mis. conveyor baru menyalin CV-11).
 - **Daftar butir cek**: bagian umum (berlaku untuk semua objek) atau khusus satu objek. Tambah bagian, tambah / ubah butir, ubah urutan, nonaktifkan. Butir yang dinonaktifkan tidak muncul di form baru; isian lama tetap utuh.
+
+### Menambah alat (form Tools & Equipment)
+
+Di form **Tools & Equipment**, daftarnya bernama **Daftar alat** dan langsung membuka lokasi pertama (mis. Electric Suaran). Pilih lokasi lain lewat tombol di atas daftar.
+
+- **Tambah alat** (di bawah tiap bagian): isi *Nama peralatan*, *Model / Type / P/N*, *Merek*, *Jumlah*, *Satuan* (Unit, Pcs, Set, Psg, ...) dan bila perlu *Keterangan tetap* (mis. "Milik P&C"). Nomor otomatis melanjutkan nomor terakhir. Di form isian tampil nama alat dengan keterangan di bawahnya (mis. *Thermal Camera* / *TKTI 21 · SKF · 1 Set · Milik P&C*), dengan pilihan Ya / Tidak.
+- **Tempel dari Excel**: untuk banyak alat sekaligus. Di Excel, blok kolom *Nama peralatan · Model / Type / P/N · Merek · Jumlah · Satuan* (boleh ditambah kolom *Keterangan*), salin (Ctrl+C), lalu tempel di kotaknya. Kolom No. di depan dan baris judul boleh ikut (dilewati). Pilih bagian tujuan atau buat bagian baru, periksa pratinjaunya, lalu tekan *Tambahkan*. Paling banyak 300 alat sekali tempel.
+- **Lokasi / gudang tools baru** (mis. gudang Binungan): tekan *Tambah* di kotak Lokasi, lalu tempel daftar alatnya dari Excel, atau pilih *Salin butir khusus dari* Electric Suaran (ESUA) kemudian nonaktifkan alat yang tidak ada.
+- Alat yang sudah tidak ada: tekan **Nonaktifkan** (isian lama tetap utuh).
+
+Tambahan 1 Desember 2026: 43 alat dari form kertas *Inspeksi Peralatan* ESUA (inspeksi November 2026) yang belum ada di daftar awal dimasukkan otomatis saat server baru pertama kali hidup (sekali saja, alat yang sudah ada dan perubahan admin tidak disentuh): High Voltage Insulation Tester KEW 3127, Multi Tester Fluke 1587, Combination Plier Tekiro, Cutting Plier, 6 obeng Elora, Kunci Pas/Ring 6–32 (25 buah, bagian baru *Kunci pas / ring*), Water Pump Plier Elora, Radio HT HYT TC-580, Box LOTO, Wrench Set Socket Proto, Wrench pembuka filter Cat, Hole Saw Set TCT, Thermal Camera SKF TKTI 21, Kunci Filter Tenka. Nomornya 73–115.
 
 ## Pemberitahuan
 

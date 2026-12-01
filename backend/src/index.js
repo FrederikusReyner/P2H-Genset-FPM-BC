@@ -11,7 +11,7 @@ const app = createApp();
 
 // Buka port dulu (supaya Render tahu server hidup), lalu siapkan database.
 const server = app.listen(config.port, () => {
-  console.log(`[server] P2H Genset API v${config.version} di port ${config.port} (${config.isProd ? 'produksi' : 'pengembangan'})`);
+  console.log(`[server] P2H Fixed Plant API v${config.version} di port ${config.port} (${config.isProd ? 'produksi' : 'pengembangan'})`);
 });
 
 initPush();

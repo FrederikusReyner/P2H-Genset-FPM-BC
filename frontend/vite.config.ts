@@ -17,7 +17,7 @@ export default defineConfig({
         id: '/',
         name: 'P2H Fixed Plant — Berau Coal',
         short_name: 'P2H Fixed Plant',
-        description: 'Pemeriksaan harian (P2H) genset semua site: isi form, pantau temuan, dan terima pemberitahuan.',
+        description: 'P2H Fixed Plant: P2H genset, inspeksi tools, panel, trafo, motor, dan fixed plant lain semua site. Isi form, pantau temuan, dan terima pemberitahuan.',
         lang: 'id',
         dir: 'ltr',
         start_url: '/',

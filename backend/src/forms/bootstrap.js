@@ -8,12 +8,12 @@ async function insertItems(c, typeId, sectionId, items, photoDefault) {
     order += 1;
     await c.query(
       `INSERT INTO form_items (form_type_id, section_id, sort_order, label, text, spec, kind, severity, good_label, bad_label,
-                               input_type, fields, unit, min_value, max_value, required, needs_photo)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17)`,
+                               input_type, fields, unit, min_value, max_value, required, needs_photo, attrs)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17,$18::jsonb)`,
       [
         typeId, sectionId, order, it.label ?? null, it.text, it.spec ?? null, it.kind ?? 'check', it.severity ?? 'fix',
         it.good ?? 'Baik', it.bad ?? 'Rusak', it.input_type ?? 'text', JSON.stringify(it.fields ?? []), it.unit ?? null,
-        it.min_value ?? null, it.max_value ?? null, it.required ?? true, it.needs_photo ?? photoDefault,
+        it.min_value ?? null, it.max_value ?? null, it.required ?? true, it.needs_photo ?? photoDefault, it.attrs ? JSON.stringify(it.attrs) : null,
       ],
     );
   }
@@ -47,12 +47,12 @@ export async function seedForms(log = console.log, list = FORM_SEED) {
       if (!ex.rowCount) {
         const { rows } = await c.query(
           `INSERT INTO form_types (code, name, short_name, description, icon, period, subject_label, header_fields, fix_hours,
-                                   photo_required, filler_label, verifier_label, doc_no, sort_order)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14) RETURNING id`,
+                                   photo_required, filler_label, verifier_label, doc_no, sort_order, item_layout)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
           [
             t.code, t.name, t.short_name, t.description ?? null, t.icon ?? 'list', t.period ?? 'none', t.subject_label ?? 'Unit',
             JSON.stringify(t.header_fields ?? []), t.fix_hours ?? 24, t.photo_required ?? true, t.filler_label ?? 'Pelaksana',
-            t.verifier_label ?? 'Pengawas', t.doc_no ?? null, t.sort_order ?? 0,
+            t.verifier_label ?? 'Pengawas', t.doc_no ?? null, t.sort_order ?? 0, t.item_layout ?? 'default',
           ],
         );
         const typeId = rows[0].id;

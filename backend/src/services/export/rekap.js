@@ -419,7 +419,7 @@ function rekapModel(d) {
     title: d.title,
     subtitle: d.subtitle,
     generated: d.generated,
-    footer: 'P2H Genset · Berau Coal · MTL',
+    footer: 'P2H Fixed Plant · Berau Coal · MTL',
     kpis,
     facts,
     charts,

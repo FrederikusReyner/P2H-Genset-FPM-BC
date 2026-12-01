@@ -11,16 +11,18 @@
  * Dimuat sekali saat server pertama kali hidup. Setelah itu admin mengubahnya dari aplikasi (Kelola).
  */
 
+import { cleanAttrs, toolSpec } from './tools.js';
+
 /** butir cek singkat */
 const ck = (label, text, o = {}) => ({ label, text, kind: 'check', ...o });
 /** butir ukur satu kolom */
 const ms = (label, text, unit, o = {}) => ({ label, text, kind: 'measure', unit, fields: [{ key: 'v', label: 'Hasil' }], ...o });
 
 /* ---------- Inspeksi peralatan (tools) bulanan ---------- */
-const tool = (name, model, brand, qty, unit) => ({
-  text: name,
-  spec: [model, brand, qty ? `${qty} ${unit}` : null].filter(Boolean).join(' · '),
-});
+const tool = (name, model, brand, qty, unit) => {
+  const attrs = cleanAttrs({ model, brand, qty, qty_unit: unit });
+  return { text: name, spec: toolSpec(attrs), attrs };
+};
 const TOOLS = {
   Peralatan: [
     tool('Current Clamp', '337', 'FLUKE', 1, 'Unit'),
@@ -108,6 +110,7 @@ const TOOLS_MONTHLY = {
   subject_label: 'Lokasi / gudang tools',
   fix_hours: 168,
   photo_required: false,
+  item_layout: 'tools',
   filler_label: 'Tools Keeper / Assessor',
   verifier_label: 'PIC Area / T&E Coordinator',
   sort_order: 2,

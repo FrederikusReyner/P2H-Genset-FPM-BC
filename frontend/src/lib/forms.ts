@@ -4,7 +4,7 @@ import type { IconName } from '../components/Icon';
 import { api, qs } from './api';
 import { loadSnapshot } from './cache';
 import { withSnapshot } from './hooks';
-import type { FormFinding, FormOverview, FormRecordListItem, FormResult, FormSection, FormSeverity, FormStats, FormTypeSummary } from './types';
+import type { FormFinding, FormItem, FormOverview, FormRecordListItem, FormResult, FormSection, FormSeverity, FormStats, FormTypeSummary, ToolAttrs } from './types';
 
 export const FORM_PHOTO_BASE = '/api/forms/photos';
 
@@ -121,4 +121,87 @@ export function useFormStats(code: string, from: string, to: string, siteId: num
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
+}
+
+/* ---------- butir alat (form tools & equipment) ---------- */
+
+export const TOOL_UNITS = ['Unit', 'Pcs', 'Set', 'Psg', 'Roll', 'Meter'];
+
+/** "model · merek · jumlah satuan · keterangan" (sama dengan susunan di server) */
+export function toolSpec(a: ToolAttrs | null): string {
+  if (!a) return '';
+  const qty = a.qty != null ? `${String(a.qty).replace('.', ',')} ${a.qty_unit ?? ''}`.trim() : (a.qty_unit ?? '');
+  return [a.model, a.brand, qty, a.note].map((x) => (x ?? '').trim()).filter(Boolean).join(' · ');
+}
+
+const QTY_RE = /^(\d+(?:[.,]\d+)?)\s*(.*)$/;
+
+/**
+ * Data alat sebuah butir. Butir lama (sebelum ada data alat) dibaca dari keterangannya:
+ * "model · merek · 1 Unit" atau "merek · 1 Pcs" (susunan daftar awal).
+ */
+export function toolAttrs(it: Pick<FormItem, 'spec' | 'attrs'>): ToolAttrs {
+  if (it.attrs) return it.attrs;
+  const out: ToolAttrs = { model: null, brand: null, qty: null, qty_unit: null, note: null };
+  const parts = (it.spec ?? '').split(' · ').map((x) => x.trim()).filter(Boolean);
+  const qi = parts.findIndex((p) => QTY_RE.test(p) && p.length <= 14 && /^\d+(?:[.,]\d+)?\s+[A-Za-z]+$/.test(p));
+  if (qi >= 0) {
+    const m = QTY_RE.exec(parts[qi])!;
+    out.qty = Number(m[1].replace(',', '.'));
+    out.qty_unit = m[2] || null;
+    const before = parts.slice(0, qi);
+    const after = parts.slice(qi + 1);
+    if (before.length === 1) out.brand = before[0];
+    else if (before.length > 1) {
+      out.brand = before[before.length - 1];
+      out.model = before.slice(0, -1).join(' · ');
+    }
+    if (after.length) out.note = after.join(' · ');
+  } else if (parts.length) {
+    out.model = parts.join(' · ');
+  }
+  return out;
+}
+
+/** Nomor berikutnya: nomor angka terbesar di bagian-bagian ini + 1. */
+export function nextItemNo(sections: FormSection[]): string {
+  let n = 0;
+  for (const s of sections) for (const it of s.items) if (/^\d+$/.test((it.label ?? '').trim())) n = Math.max(n, Number(it.label));
+  return String(n + 1);
+}
+
+/**
+ * Baca daftar alat yang ditempel dari Excel / Word: satu baris satu alat,
+ * kolom dipisah tab (salin dari Excel), titik koma, atau garis tegak:
+ *   Nama peralatan | Model / Type / P/N | Merek | Jumlah | Satuan | Keterangan
+ * Kolom No. di depan (angka saja) dan baris judul dilewati.
+ */
+export function parseToolPaste(text: string): { rows: { text: string; attrs: ToolAttrs }[]; skipped: string[] } {
+  const rows: { text: string; attrs: ToolAttrs }[] = [];
+  const skipped: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    const sep = raw.includes('\t') ? '\t' : raw.includes(';') ? ';' : raw.includes('|') ? '|' : null;
+    let cols = (sep ? raw.split(sep) : [raw]).map((c) => c.trim());
+    if (cols.length > 1 && /^\d+[.)]?$/.test(cols[0])) cols = cols.slice(1);
+    const [name = '', model = '', brand = '', qty = '', unit = '', note = ''] = cols;
+    if (/^(no\.?|nama( peralatan| alat)?)$/i.test(name)) continue; // baris judul
+    if (name.length < 2) {
+      skipped.push(raw.trim());
+      continue;
+    }
+    const q = qty.replace(',', '.').trim();
+    const qn = q && Number.isFinite(Number(q)) ? Number(q) : null;
+    rows.push({
+      text: name.slice(0, 300),
+      attrs: {
+        model: model || null,
+        brand: brand || null,
+        qty: qn,
+        qty_unit: unit || (qn == null && q ? q : null),
+        note: note || null,
+      },
+    });
+  }
+  return { rows, skipped };
 }
