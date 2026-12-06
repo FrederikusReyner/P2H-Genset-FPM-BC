@@ -32,6 +32,38 @@ async function insertSections(c, typeId, subjectId, sections, photoDefault) {
 }
 
 /**
+ * Tambah objek baru ke form yang sudah pernah dimuat (mis. database di Render), sekali saja (ditandai di tabel settings).
+ * Objek yang namanya sudah ada di site yang sama dilewati; objek, butir, dan isian lama tidak diubah.
+ */
+export async function addSubjectsOnce(flag, code, subjects, log = console.log) {
+  if ((await query('SELECT 1 FROM settings WHERE key = $1', [flag])).rowCount) return 0;
+  const added = await tx(async (c) => {
+    let n = 0;
+    const t = (await c.query('SELECT id, short_name, photo_required FROM form_types WHERE code = $1', [code])).rows[0];
+    if (t) {
+      const siteId = Object.fromEntries((await c.query('SELECT id, code FROM sites')).rows.map((s) => [s.code, s.id]));
+      for (const s of subjects) {
+        const sid = siteId[s.site];
+        if (!sid) continue;
+        const ex = await c.query('SELECT 1 FROM form_subjects WHERE form_type_id = $1 AND site_id = $2 AND lower(name) = lower($3)', [t.id, sid, s.name]);
+        if (ex.rowCount) continue;
+        const sub = await c.query(
+          `INSERT INTO form_subjects (form_type_id, site_id, name, detail, sort_order)
+           VALUES ($1,$2,$3,$4,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_subjects WHERE form_type_id = $1)) RETURNING id`,
+          [t.id, sid, s.name, s.detail ?? null],
+        );
+        await insertSections(c, t.id, sub.rows[0].id, s.sections ?? [], t.photo_required);
+        n += 1;
+      }
+    }
+    await c.query(`INSERT INTO settings (key, value) VALUES ($1, 'true'::jsonb) ON CONFLICT (key) DO NOTHING`, [flag]);
+    return n;
+  });
+  if (added) log(`[seed] ${added} objek baru ditambahkan ke form "${code}"`);
+  return added;
+}
+
+/**
  * Isi awal jenis-jenis form digital. Tiap jenis dimuat sekali (ditandai di tabel settings),
  * jadi perubahan admin tidak tertimpa saat server restart, dan jenis baru di versi berikutnya tetap masuk.
  */

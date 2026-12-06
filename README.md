@@ -46,7 +46,7 @@ Aturan P2H:
 
 ## Form digital lain
 
-Sesudah masuk, aplikasi membuka layar **Pilih form**: P2H Genset, **Tools & Equipment**, **Pengukuran Arus Motor**, **Safety Device**, **Pengujian Metal Catcher**, **Grounding**, **Jembatan Timbang**, **Pemeriksaan Trafo**, **Oil Trap**, **Panel / MCC**, dan **Terminal Motor**. Semuanya memakai alur yang sama dengan P2H Genset (isi → verifikasi pengawas → temuan dipantau sampai ditutup), admin bisa menambah objek serta butir cek dari menu **Kelola** di tiap form, dan tiap akun bisa dibatasi form mana saja yang boleh dibuka (menu **Pengguna**). Rinciannya di [`docs/Form-Digital.md`](docs/Form-Digital.md).
+Sesudah masuk, aplikasi membuka layar **Pilih form**: P2H Genset, **Tools & Equipment**, **Pengukuran Arus Motor**, **Safety Device**, **Pengujian Metal Catcher**, **Grounding**, **Jembatan Timbang**, **Pemeriksaan Trafo**, **Oil Trap**, **Panel / MCC**, **Box Local Control (LCS)**, dan **Terminal Motor**. Semuanya memakai alur yang sama dengan P2H Genset (isi → verifikasi pengawas → temuan dipantau sampai ditutup), admin bisa menambah objek serta butir cek dari menu **Kelola** di tiap form, dan tiap akun bisa dibatasi form mana saja yang boleh dibuka (menu **Pengguna**). Rinciannya di [`docs/Form-Digital.md`](docs/Form-Digital.md).
 
 ## Rekap Excel PMMR dan data bulanan
 

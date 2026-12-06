@@ -1,4 +1,4 @@
-// Uji form digital serbaguna (contoh form per shift, tools, arus motor, safety device, metal catcher, grounding, jembatan timbang, trafo, oil trap, panel, terminal motor) lewat API sungguhan.
+// Uji form digital serbaguna (contoh form per shift, tools, arus motor, safety device, metal catcher, grounding, jembatan timbang, trafo, oil trap, panel, box local control, terminal motor) lewat API sungguhan.
 // Database PostgreSQL dinyalakan sementara (embedded-postgres) lalu dihapus. Jalankan:  npm run test:forms
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -89,18 +89,18 @@ describe('Form digital serbaguna', () => {
     return answers;
   }
 
-  test('layar pilih form: 10 jenis form dari form kertas (+ contoh form per shift untuk uji), periode sesuai jadwal', async () => {
+  test('layar pilih form: 11 jenis form dari form kertas (+ contoh form per shift untuk uji), periode sesuai jadwal', async () => {
     const r = await api('GET', '/api/forms');
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.items.map((t) => t.code), [
-      'p2h_lv', 'tools_monthly', 'ampere', 'safety_device', 'metal_catcher', 'grounding', 'weighbridge', 'trafo', 'oil_trap', 'panel', 'motor_terminal',
+      'p2h_lv', 'tools_monthly', 'ampere', 'safety_device', 'metal_catcher', 'grounding', 'weighbridge', 'trafo', 'oil_trap', 'panel', 'lcs', 'motor_terminal',
     ]);
     const period = Object.fromEntries(r.json.items.map((t) => [t.code, t.period]));
     assert.deepEqual(
       { ...period },
       {
         p2h_lv: 'shift', tools_monthly: 'quarter', ampere: 'month', safety_device: 'week', metal_catcher: 'week', grounding: 'half',
-        weighbridge: 'week', trafo: 'month', oil_trap: 'week', panel: 'biweek', motor_terminal: 'quarter',
+        weighbridge: 'week', trafo: 'month', oil_trap: 'week', panel: 'biweek', lcs: 'biweek', motor_terminal: 'quarter',
       },
     );
     const by = Object.fromEntries(r.json.items.map((t) => [t.code, t]));
@@ -159,21 +159,22 @@ describe('Form digital serbaguna', () => {
     assert.equal(otCl[0].items[0].good_label, 'Y');
 
     const pn = (await api('GET', '/api/forms/panel')).json;
-    assert.deepEqual(pn.subjects.map((x) => x.name), ['MCC 1', 'MCC 2', 'MCC 4', 'MCC 5', 'Panel Metal Catcher CV-14', 'Panel Metal Catcher CV-15']);
+    const srnPanels = pn.subjects.filter((x) => x.site_id === site.SRN);
+    assert.deepEqual(srnPanels.map((x) => x.name), ['MCC 1', 'MCC 2', 'MCC 4', 'MCC 5', 'Panel Metal Catcher CV-14', 'Panel Metal Catcher CV-15']);
     assert.equal(pn.period.label, '2 minggu ini');
     const { periodRange } = await import('../src/time.js');
     assert.equal(pn.period.from, periodRange('biweek', today).from);
     assert.deepEqual(periodRange('biweek', '2026-11-21'), { from: '2026-11-16', to: '2026-11-29' });
     assert.deepEqual(periodRange('biweek', '2026-11-30'), { from: '2026-11-30', to: '2026-12-13' });
-    const mcc = (await api('GET', `/api/forms/panel/checklist?subject_id=${pn.subjects[0].id}`)).json.sections;
-    const mc = (await api('GET', `/api/forms/panel/checklist?subject_id=${pn.subjects[4].id}`)).json.sections;
+    const mcc = (await api('GET', `/api/forms/panel/checklist?subject_id=${srnPanels[0].id}`)).json.sections;
+    const mc = (await api('GET', `/api/forms/panel/checklist?subject_id=${srnPanels[4].id}`)).json.sections;
     assert.equal(mcc.flatMap((x) => x.items).length, 12);
     assert.equal(mc.flatMap((x) => x.items).length, 14, 'panel metal catcher: + metering & lampu indikasi');
     assert.equal(mcc[0].items[0].required, false, 'butir 1-3 hanya untuk panel dalam ruangan');
     // isi panel: kepatuhan dihitung per 2 minggu
     const ok = await api('POST', '/api/forms/panel/records', {
       as: 'tek',
-      body: { subject_id: pn.subjects[0].id, record_date: today, signature_png: SIG, answers: fill(mcc, (it) => (it.required ? null : 'skip')) },
+      body: { subject_id: srnPanels[0].id, record_date: today, signature_png: SIG, answers: fill(mcc, (it) => (it.required ? null : 'skip')) },
     });
     assert.equal(ok.status, 201, JSON.stringify(ok.json));
     const st = (await api('GET', '/api/forms/panel/stats')).json;
@@ -181,7 +182,7 @@ describe('Form digital serbaguna', () => {
     const last = st.compliance.items[st.compliance.items.length - 1];
     assert.equal(last.start, periodRange('biweek', today).from);
     assert.equal(last.done, 1);
-    assert.equal(last.expected, 6);
+    assert.equal(last.expected, 14, '6 panel Suaran + 8 MCC Binungan');
 
     const mt = (await api('GET', '/api/forms/motor_terminal')).json;
     assert.equal(mt.subjects.length, 20);
@@ -438,7 +439,7 @@ describe('Form digital serbaguna', () => {
     await put(['p2h_lv', 'p2h_genset']);
     assert.equal((await api('GET', '/api/dashboard', { as: 'tek' })).status, 200);
     await put(null);
-    assert.equal((await api('GET', '/api/forms', { as: 'tek' })).json.items.length, 11);
+    assert.equal((await api('GET', '/api/forms', { as: 'tek' })).json.items.length, 12);
     assert.equal((await api('GET', '/api/auth/me', { as: 'tek' })).json.user.form_access, null);
   });
   test('kelola: tambah bagian & butir, ubah urutan, nonaktifkan; objek baru menyalin daftar dari conveyor lain', async () => {
@@ -651,6 +652,70 @@ describe('Form digital serbaguna', () => {
     assert.equal((await get(t2.json.path)).status, 403);
     assert.equal((await api('POST', '/api/forms/p2h_lv/export', { as: 'tek', body: { format: 'xlsx' } })).status, 403);
     await db.query('UPDATE users SET form_access = NULL WHERE id = $1', [me.id]);
+  });
+
+  test('panel Binungan: 8 MCC pakai form panel room (+ metering, lampu indikasi, kabel grounding), 6 panel pompa pakai form box local control', async () => {
+    const MCC = ['MCC01 (CR-03 & CR-04)', 'MCC02 (TL-01 & TL-02)', 'MCC03 (TL-03)', 'MCC04 (CR-11)', 'MCC05 (TL-04)', 'MCC06 (CR-12)', 'MCC07 (Panel Sinkron)', 'MCC08 (Cubicle)'];
+    const bmoPanels = async () => (await api('GET', '/api/forms/panel')).json.subjects.filter((x) => x.site_id === site.BMO);
+    let bmo = await bmoPanels();
+    assert.deepEqual(bmo.map((x) => `${x.name} (${x.detail})`), MCC);
+    const cl = (await api('GET', `/api/forms/panel/checklist?subject_id=${bmo[0].id}`)).json.sections;
+    assert.equal(cl.flatMap((x) => x.items).length, 15, '12 butir bersama + 3 butir khusus');
+    assert.deepEqual(cl.at(-1).items.map((i) => `${i.label} ${i.text}`), ['10 Metering / display', '11 Lampu indikasi', '12 Kondisi kabel grounding']);
+    // teknisi Binungan hanya melihat MCC Binungan, teknisi Suaran tidak melihatnya
+    assert.deepEqual((await api('GET', '/api/forms/panel', { as: 'tek2' })).json.subjects.map((x) => x.name), MCC.map((m) => m.split(' ')[0]));
+    assert.ok((await api('GET', '/api/forms/panel', { as: 'tek' })).json.subjects.every((x) => x.site_id === site.SRN));
+
+    // form box local control (LCS): 10 butir sesuai kertas, tiap 2 minggu, khusus panel pompa Binungan
+    const lcs = (await api('GET', '/api/forms/lcs')).json;
+    assert.equal(lcs.type.name, 'Form Pemeriksaan Box Local Control');
+    assert.equal(lcs.period.label, '2 minggu ini');
+    assert.deepEqual(lcs.subjects.map((x) => x.name), [
+      'Pompa TL-04 Panel 1', 'Pompa TL-04 Panel 2', 'Pompa WMP Panel 1', 'Pompa WMP Panel 2', 'Pompa KM3 Panel 1', 'Pompa KM3 Panel 2',
+    ]);
+    assert.ok(lcs.subjects.every((x) => x.site_id === site.BMO));
+    assert.equal((await api('GET', '/api/forms/lcs', { as: 'tek' })).json.subjects.length, 0);
+    const lcl = (await api('GET', `/api/forms/lcs/checklist?subject_id=${lcs.subjects[0].id}`)).json.sections;
+    assert.deepEqual(lcl.map((x) => x.title), ['Kondisi fisik panel', 'Kontrol & indikasi', 'Bagian dalam panel']);
+    const li = lcl.flatMap((x) => x.items);
+    assert.deepEqual(li.map((i) => i.label), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+    assert.deepEqual(lcl[1].items.map((i) => i.text), ['Selector switch', 'Lampu indikasi']);
+    assert.ok(li.every((i) => i.required && i.good_label === 'Baik' && i.bad_label === 'Buruk'));
+    // daftar pilih form: LCS tepat di bawah Panel / MCC
+    const codes = (await api('GET', '/api/forms')).json.items.map((t) => t.code);
+    assert.equal(codes.indexOf('lcs'), codes.indexOf('panel') + 1);
+    // teknisi Binungan mengisi; Buruk tanpa foto ditolak, dengan foto jadi temuan
+    const sel = lcl[1].items[0];
+    const body = (o) => ({ subject_id: lcs.subjects[0].id, record_date: today, signature_png: SIG, answers: fill(lcl, (it) => (it.id === sel.id ? o : null)) });
+    assert.equal((await api('POST', '/api/forms/lcs/records', { as: 'tek', body: body(null) })).status, 403, 'teknisi Suaran tidak bisa mengisi panel Binungan');
+    const nophoto = await api('POST', '/api/forms/lcs/records', { as: 'tek2', body: body({ condition: 'bad', note: 'selector macet' }) });
+    assert.equal(nophoto.status, 422);
+    const rec = await api('POST', '/api/forms/lcs/records', { as: 'tek2', body: body({ condition: 'bad', note: 'selector macet', photos: [PHOTO] }) });
+    assert.equal(rec.status, 201, JSON.stringify(rec.json));
+    assert.equal(rec.json.n_fix, 1);
+    const st = (await api('GET', '/api/forms/lcs/stats')).json;
+    assert.equal(st.compliance.kind, 'biweek');
+    assert.equal(st.compliance.items.at(-1).done, 1);
+    assert.equal(st.compliance.items.at(-1).expected, 6);
+
+    // database lama (form panel sudah dimuat tanpa MCC Binungan): MCC ditambahkan sekali saja saat server menyala
+    const { addSubjectsOnce } = await import('../src/forms/bootstrap.js');
+    const { PANEL_BMO } = await import('../src/forms/seed.js');
+    const keep = bmo[0];
+    await db.query('DELETE FROM form_subjects WHERE id = ANY($1)', [bmo.slice(1).map((x) => x.id)]);
+    await db.query(`DELETE FROM settings WHERE key = '_upgrade_panel_bmo_2026_12'`);
+    assert.equal(await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, () => {}), 7, 'MCC01 sudah ada, dilewati');
+    bmo = await bmoPanels();
+    assert.deepEqual(bmo.map((x) => `${x.name} (${x.detail})`), MCC);
+    assert.equal(bmo[0].id, keep.id);
+    const cl8 = (await api('GET', `/api/forms/panel/checklist?subject_id=${bmo[7].id}`)).json.sections;
+    assert.equal(cl8.flatMap((x) => x.items).length, 15);
+    assert.ok(cl8.flatMap((x) => x.items).every((i) => i.needs_photo), 'foto wajib untuk Buruk, sama seperti panel lain');
+    // server restart: bendera sudah ada, tidak menambah apa-apa
+    assert.equal(await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, () => {}), 0);
+    await db.query(`DELETE FROM settings WHERE key = '_upgrade_panel_bmo_2026_12'`);
+    assert.equal(await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, () => {}), 0, 'bendera terhapus pun tidak dobel');
+    assert.equal((await bmoPanels()).length, 8);
   });
 
   test('P2H Genset tetap utuh: tabel lama tidak tersentuh', async () => {

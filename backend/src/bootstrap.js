@@ -3,7 +3,8 @@ import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { query, tx } from './db.js';
-import { seedForms } from './forms/bootstrap.js';
+import { addSubjectsOnce, seedForms } from './forms/bootstrap.js';
+import { PANEL_BMO } from './forms/seed.js';
 import { addToolsFromPdf } from './forms/tools.js';
 import { migrate } from './migrate.js';
 import { DEFAULT_SETTINGS } from './services/settings.js';
@@ -242,5 +243,7 @@ export async function bootstrap(log = console.log) {
   await seedUnitDocs(log);
   await seedForms(log);
   await addToolsFromPdf(log);
+  // 8 MCC Binungan (daftar 6 Des 2026) untuk database yang form panel-nya sudah dimuat sebelumnya
+  await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, log);
   await seedAdmin(log);
 }

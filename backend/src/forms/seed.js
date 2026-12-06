@@ -531,6 +531,31 @@ const OIL_TRAP = {
   subjects: [{ site: 'SRN', name: 'Power House', detail: 'Oil trap power house', sections: [] }],
 };
 
+/* ---------- Panel Binungan (daftar dari user, 6 Desember 2026) ---------- */
+/** MCC Binungan memakai form panel room; butir 6, 7, 12 di kertas (metering, lampu indikasi, kabel grounding) jadi bagian khusus. */
+export const PANEL_BMO = [
+  ['MCC01', 'CR-03 & CR-04'],
+  ['MCC02', 'TL-01 & TL-02'],
+  ['MCC03', 'TL-03'],
+  ['MCC04', 'CR-11'],
+  ['MCC05', 'TL-04'],
+  ['MCC06', 'CR-12'],
+  ['MCC07', 'Panel Sinkron'],
+  ['MCC08', 'Cubicle'],
+].map(([name, detail]) => ({
+  site: 'BMO',
+  name,
+  detail,
+  sections: [
+    {
+      title: 'Metering, indikasi & grounding',
+      items: [ck('10', 'Metering / display', baikBuruk), ck('11', 'Lampu indikasi', baikBuruk), ck('12', 'Kondisi kabel grounding', baikBuruk)],
+    },
+  ],
+}));
+/** Panel pompa Binungan memakai form box local control (LCS), 2 panel per pompa. */
+export const LCS_BMO = ['TL-04', 'WMP', 'KM3'].flatMap((p) => [1, 2].map((n) => ({ site: 'BMO', name: `Pompa ${p} Panel ${n}`, sections: [] })));
+
 /* ---------- Pemeriksaan panel room / MCC (tiap 2 minggu) ---------- */
 const PANEL = {
   code: 'panel',
@@ -585,7 +610,44 @@ const PANEL = {
       detail: 'Suaran',
       sections: [{ title: 'Metering & indikasi', items: [ck('10', 'Metering / display', baikBuruk), ck('11', 'Lampu indikasi', baikBuruk)] }],
     })),
+    ...PANEL_BMO,
   ],
+};
+
+/* ---------- Pemeriksaan box local control (LCS) panel pompa (tiap 2 minggu) ---------- */
+const LCS = {
+  code: 'lcs',
+  name: 'Form Pemeriksaan Box Local Control',
+  short_name: 'Box Local Control (LCS)',
+  description: 'Pemeriksaan box local control (LCS) panel pompa tiap 2 minggu: kondisi fisik panel, selector switch, lampu indikasi, kebersihan, koneksi, dan kerapian kabel.',
+  icon: 'panel',
+  period: 'biweek',
+  subject_label: 'Panel',
+  fix_hours: 72,
+  photo_required: true,
+  filler_label: 'Electrician',
+  verifier_label: 'Supervisor Electric',
+  doc_no: null, // nomor form di kertas masih kosong
+  sort_order: 11, // sama dengan Panel / MCC; dibuat sesudahnya, jadi tampil tepat di bawahnya
+  header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
+  sections: [
+    {
+      title: 'Kondisi fisik panel',
+      items: [
+        ck('1', 'Kondisi fisik panel secara umum', baikBuruk),
+        ck('2', 'Kabel gland masih lengkap', baikBuruk),
+        ck('3', 'Tidak ada lubang yang tidak terpakai', baikBuruk),
+        ck('4', 'Kondisi panel tidak berkarat', baikBuruk),
+        ck('5', 'Kondisi panel tidak hancur', baikBuruk),
+      ],
+    },
+    { title: 'Kontrol & indikasi', items: [ck('6', 'Selector switch', baikBuruk), ck('7', 'Lampu indikasi', baikBuruk)] },
+    {
+      title: 'Bagian dalam panel',
+      items: [ck('8', 'Kebersihan di dalam panel', baikBuruk), ck('9', 'Kekencangan koneksi', baikBuruk), ck('10', 'Kerapian kabel (teridentifikasi)', baikBuruk)],
+    },
+  ],
+  subjects: LCS_BMO,
 };
 
 /* ---------- Pemeriksaan motor listrik: koneksi terminal (tiap kuartal) ---------- */
@@ -690,4 +752,4 @@ const MOTOR_TERMINAL = {
   ].flatMap(([area, list]) => list.map(([name, kw]) => ({ site: 'SRN', name, detail: `${area} · ${kw} kW`, sections: [] }))),
 };
 
-export const FORM_SEED = [TOOLS_MONTHLY, AMPERE, SAFETY, METAL, GROUNDING, WEIGHBRIDGE, TRAFO, OIL_TRAP, PANEL, MOTOR_TERMINAL];
+export const FORM_SEED = [TOOLS_MONTHLY, AMPERE, SAFETY, METAL, GROUNDING, WEIGHBRIDGE, TRAFO, OIL_TRAP, PANEL, LCS, MOTOR_TERMINAL];
