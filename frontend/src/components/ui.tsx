@@ -219,6 +219,22 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 
 /* ---------- jendela (sheet) ---------- */
 
+/* Kunci gulir halaman selama ada jendela terbuka. Dihitung, bukan "simpan nilai lama lalu kembalikan":
+   dulu dua jendela bertumpuk (mis. Ubah pengguna + Reset password) yang tertutup bersamaan
+   meninggalkan body overflow:hidden, sehingga halaman tidak bisa digulir sampai aplikasi dibuka ulang. */
+let scrollLocks = 0;
+function lockScroll() {
+  scrollLocks += 1;
+  document.body.style.overflow = 'hidden';
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    scrollLocks = Math.max(0, scrollLocks - 1);
+    if (scrollLocks === 0) document.body.style.overflow = '';
+  };
+}
+
 export function Sheet({
   open,
   onClose,
@@ -236,13 +252,17 @@ export function Sheet({
 }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
+  // onClose sering berupa fungsi baru tiap render; disimpan di ref supaya efek di bawah hanya jalan saat jendela dibuka / ditutup
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeRef.current();
     };
     window.addEventListener('keydown', onKey);
     const t = window.setTimeout(() => {
@@ -252,11 +272,11 @@ export function Sheet({
       el?.focus();
     }, 30);
     return () => {
-      document.body.style.overflow = prev;
+      unlock();
       window.removeEventListener('keydown', onKey);
       window.clearTimeout(t);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (

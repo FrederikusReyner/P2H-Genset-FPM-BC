@@ -9,6 +9,10 @@
 
 /* ---------- layar pilih form ---------- */
 .lcards {
+  /* tanpa titik bullet dan jorok kiri bawaan <ul> */
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   gap: 10px;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));

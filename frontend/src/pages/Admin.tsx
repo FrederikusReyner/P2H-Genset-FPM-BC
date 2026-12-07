@@ -190,7 +190,7 @@ function UserSheet({
 }) {
   const toast = useToast();
   const formTypes = useFormTypes();
-  const allForms = [{ code: GENSET_CODE, name: 'P2H Fixed Plant' }, ...(formTypes.data?.items ?? []).map((t) => ({ code: t.code, name: t.short_name }))];
+  const allForms = [{ code: GENSET_CODE, name: 'P2H Genset' }, ...(formTypes.data?.items ?? []).map((t) => ({ code: t.code, name: t.short_name }))];
   const [access, setAccess] = useState<string[] | null>(null); // null = semua form
   const [f, setF] = useState({ nrp: '', name: '', company: '', role: 'teknisi' as Role, site_id: '' as string | number, job_title: '', phone: '', password: '', is_active: true });
   const [loaded, setLoaded] = useState<unknown>(null);

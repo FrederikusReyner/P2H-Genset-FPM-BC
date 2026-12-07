@@ -177,7 +177,7 @@ export function AppShell() {
     : [];
   const items: NavDef[] = [{ to: '/', label: 'Pilih form', icon: 'grid', end: true }];
   const moduleItems = mod === 'genset' ? gensetItems : mod === 'form' ? formItems : [];
-  const moduleTitle = mod === 'genset' ? 'P2H Fixed Plant' : formType?.short_name ?? '';
+  const moduleTitle = mod === 'genset' ? 'P2H Genset' : formType?.short_name ?? '';
   const account: NavDef[] = [{ to: '/akun', label: 'Akun saya', icon: 'user' }];
   const admin: NavDef[] = isAdmin
     ? [
