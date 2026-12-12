@@ -65,7 +65,7 @@ const inScope = (user, siteId) => {
 };
 
 const TYPE_COLS = `id, code, name, short_name, description, icon, period, subject_label, header_fields, fix_hours, photo_required,
-  filler_label, verifier_label, doc_no, is_active, sort_order, wa_findings, wa_verify, wa_group_id, wa_group_name, item_layout`;
+  filler_label, verifier_label, doc_no, is_active, sort_order, wa_findings, wa_verify, wa_all, wa_group_id, wa_group_name, item_layout`;
 
 async function getType(code, db = { query }) {
   const { rows } = await db.query(`SELECT ${TYPE_COLS} FROM form_types WHERE code = $1`, [String(code)]);
@@ -873,6 +873,7 @@ const TypeIn = z.object({
   is_active: z.boolean().optional(),
   wa_findings: z.boolean().optional(),
   wa_verify: z.boolean().optional(),
+  wa_all: z.boolean().optional(),
 });
 
 r.put('/:code', requireRole('admin'), async (req, res) => {

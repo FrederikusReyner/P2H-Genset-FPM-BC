@@ -79,12 +79,12 @@ export async function seedForms(log = console.log, list = FORM_SEED) {
       if (!ex.rowCount) {
         const { rows } = await c.query(
           `INSERT INTO form_types (code, name, short_name, description, icon, period, subject_label, header_fields, fix_hours,
-                                   photo_required, filler_label, verifier_label, doc_no, sort_order, item_layout)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+                                   photo_required, filler_label, verifier_label, doc_no, sort_order, item_layout, wa_all)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
           [
             t.code, t.name, t.short_name, t.description ?? null, t.icon ?? 'list', t.period ?? 'none', t.subject_label ?? 'Unit',
             JSON.stringify(t.header_fields ?? []), t.fix_hours ?? 24, t.photo_required ?? true, t.filler_label ?? 'Pelaksana',
-            t.verifier_label ?? 'Pengawas', t.doc_no ?? null, t.sort_order ?? 0, t.item_layout ?? 'default',
+            t.verifier_label ?? 'Pengawas', t.doc_no ?? null, t.sort_order ?? 0, t.item_layout ?? 'default', t.wa_all ?? false,
           ],
         );
         const typeId = rows[0].id;

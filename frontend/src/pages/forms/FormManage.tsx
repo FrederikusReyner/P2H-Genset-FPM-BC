@@ -83,6 +83,7 @@ function TypeSettings({ t }: { t: FormType }) {
     is_active: t.is_active,
     wa_findings: t.wa_findings,
     wa_verify: t.wa_verify,
+    wa_all: !!t.wa_all,
   });
   const [busy, setBusy] = useState(false);
   const save = async () => {
@@ -138,6 +139,10 @@ function TypeSettings({ t }: { t: FormType }) {
           <label className="check">
             <input type="checkbox" checked={v.wa_findings} onChange={(e) => setV({ ...v, wa_findings: e.target.checked })} />
             <span>Kirim setiap temuan (STOP &amp; perbaiki) dan saat temuan selesai diperbaiki</span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={v.wa_all} onChange={(e) => setV({ ...v, wa_all: e.target.checked })} />
+            <span>Kirim setiap isian baru, termasuk yang semua baik. Cocok untuk form yang jarang diisi (mis. seminggu sekali).</span>
           </label>
           <label className="check">
             <input type="checkbox" checked={v.wa_verify} onChange={(e) => setV({ ...v, wa_verify: e.target.checked })} />

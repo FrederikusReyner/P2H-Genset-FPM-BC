@@ -12,6 +12,7 @@ import { whatsappReady } from './whatsapp.js';
  *  - Di aplikasi + notifikasi HP: tiap isian (temuan ditandai) dan saat temuan ditutup.
  *  - Grup WhatsApp (bisa dimatikan per form di Kelola):
  *      wa_findings: semua temuan (STOP & perbaiki) langsung, dan saat temuan selesai diperbaiki
+ *      wa_all     : setiap isian baru, termasuk yang semua baik (untuk form yang jarang diisi, mis. jembatan timbang)
  *  Tiap form bisa punya grup sendiri (wa_group_id); kosong = grup utama.
  *      wa_verify  : saat diverifikasi pengawas. Form per shift tidak per isian, tetapi
  *                   satu rekap per site per shift setelah semua isian shift itu terverifikasi.
@@ -69,7 +70,22 @@ export function notifyRecord(type, r, findings, actorUserId) {
   notifyEvent({ ...n, isFinding: findings.length > 0, siteId: r.site_id, actorUserId, path: pathOf(type.code, r.id), formCode: type.code }).catch((err) =>
     console.error('[notif] gagal:', err.message),
   );
-  if (findings.length && type.wa_findings !== false) void wa(type, buildFindingMessage(type, r, findings), `temuan ${type.code}`);
+  // wa_all: setiap isian dikabarkan (yang semua baik juga); selain itu hanya bila ada temuan
+  if (findings.length && (type.wa_findings !== false || type.wa_all)) void wa(type, buildFindingMessage(type, r, findings), `temuan ${type.code}`);
+  else if (!findings.length && type.wa_all) void wa(type, buildOkMessage(type, r), `isian ${type.code}`);
+}
+
+/** Isian tanpa temuan (hanya dikirim bila form diatur "kirim WA tiap isian"). */
+export function buildOkMessage(type, r) {
+  return [
+    `✅ *${type.short_name} · ${r.subject_name}: semua baik*`,
+    '',
+    `Site: ${r.site_name}`,
+    `Tanggal: ${when(r)}`,
+    `Diperiksa oleh: ${r.filler_name}`,
+    '',
+    `Rincian: ${link(type.code, r.id)}`,
+  ].join('\n');
 }
 
 function findingLine(f, i) {

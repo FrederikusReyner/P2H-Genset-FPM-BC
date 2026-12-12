@@ -400,6 +400,7 @@ const WEIGHBRIDGE = {
   verifier_label: 'Sub Section Head',
   doc_no: 'DOK IV-ALL-173-3.7.1',
   sort_order: 8,
+  wa_all: true, // seminggu sekali: setiap isian dikabarkan ke grup WhatsApp, termasuk yang semua baik
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [
     {

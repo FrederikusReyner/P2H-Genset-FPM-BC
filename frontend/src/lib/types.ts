@@ -452,6 +452,8 @@ export interface FormType {
   wa_findings: boolean;
   /** kabar ke grup WhatsApp saat diverifikasi (bawaan mati; form per shift: rekap per site per shift) */
   wa_verify: boolean;
+  /** kabar ke grup WhatsApp untuk setiap isian baru, termasuk yang semua baik (form yang jarang diisi) */
+  wa_all?: boolean;
   wa_group_id?: string | null;
   wa_group_name?: string | null;
   /** 'tools' = butir berupa alat (nama, model / type / P/N, merek, jumlah, satuan) */

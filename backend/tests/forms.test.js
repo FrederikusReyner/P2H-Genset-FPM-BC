@@ -370,6 +370,60 @@ describe('Form digital serbaguna', () => {
     await api('PUT', '/api/forms/p2h_lv', { body: { wa_verify: false } });
   });
 
+  test('grup WhatsApp tiap isian (jembatan timbang): yang semua baik ikut dikirim, bisa dimatikan di Kelola; form lain tetap hanya temuan', async () => {
+    const fn = await import('../src/services/form-notify.js');
+    const sent = [];
+    fn.__setDepsForTest({ ready: () => true, send: async (t) => void sent.push(t) });
+    const wb = (await api('GET', '/api/forms/weighbridge')).json.type;
+    assert.equal(wb.wa_all, true, 'jembatan timbang: setiap isian dikabarkan');
+    for (const code of ['safety_device', 'panel', 'tools_monthly']) assert.equal((await api('GET', `/api/forms/${code}`)).json.type.wa_all, false, code);
+
+    const newSubject = async (name) => (await api('POST', '/api/forms/weighbridge/subjects', { body: { site_id: site.SRN, name } })).json.id;
+    const submit = async (sid, fn2) => {
+      const cl = (await api('GET', `/api/forms/weighbridge/checklist?subject_id=${sid}`, { as: 'tek' })).json.sections;
+      const r = await api('POST', '/api/forms/weighbridge/records', { as: 'tek', body: { subject_id: sid, record_date: today, signature_png: SIG, answers: fill(cl, fn2) } });
+      assert.equal(r.status, 201, JSON.stringify(r.json));
+      await new Promise((res) => setTimeout(res, 100));
+      return r.json.id;
+    };
+
+    // semua baik: tetap dikirim
+    const okId = await submit(await newSubject('JT Uji Baik'));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0], fn.buildOkMessage(wb, { id: okId, record_date: today, shift: 0, site_name: 'Suaran', subject_name: 'JT Uji Baik', filler_name: 'Uji tek' }));
+    assert.match(sent[0], /^✅ \*Jembatan Timbang · JT Uji Baik: semua baik\*\n\nSite: Suaran\nTanggal: .+\nDiperiksa oleh: Uji tek\n\nRincian: https:\/\/p2h\.example\.test\/f\/weighbridge\/r\/\d+$/);
+    assert.ok(!/Shift/.test(sent[0]), 'form mingguan tanpa shift');
+
+    // ada temuan: satu pesan temuan seperti biasa (tidak ditambah pesan "semua baik")
+    let firstSsc = true;
+    await submit(await newSubject('JT Uji Temuan'), (it) => {
+      if (firstSsc && it.text.startsWith('Modul SSC: lampu')) {
+        firstSsc = false;
+        return { condition: 'bad', note: 'lampu power mati', photos: [PHOTO] };
+      }
+      return null;
+    });
+    assert.equal(sent.length, 2);
+    assert.match(sent[1], /^⚠️ \*Ada temuan · Jembatan Timbang · JT Uji Temuan\*/);
+    assert.match(sent[1], /\*Perlu diperbaiki dalam 72 jam \(1\):\*\n1\. Modul SSC: lampu indikator \/ status menyala normal \(Buruk\)\n {3}Catatan: lampu power mati/);
+
+    // dimatikan admin di Kelola: isian yang semua baik tidak dikirim lagi, temuan tetap
+    assert.equal((await api('PUT', '/api/forms/weighbridge', { as: 'tek', body: { wa_all: false } })).status, 403);
+    assert.equal((await api('PUT', '/api/forms/weighbridge', { body: { wa_all: false } })).json.type.wa_all, false);
+    await submit(await newSubject('JT Uji Mati'));
+    assert.equal(sent.length, 2, 'tidak ada pesan semua baik');
+    await api('PUT', '/api/forms/weighbridge', { body: { wa_all: true } });
+
+    // form lain (tanpa saklar ini): isian yang semua baik tidak dikirim
+    const sd = (await api('GET', '/api/forms/safety_device')).json;
+    const sdCl = (await api('GET', `/api/forms/safety_device/checklist?subject_id=${sd.subjects[1].id}`, { as: 'tek' })).json.sections;
+    const sdRec = await api('POST', '/api/forms/safety_device/records', { as: 'tek', body: { subject_id: sd.subjects[1].id, record_date: today, signature_png: SIG, answers: fill(sdCl) } });
+    assert.ok([200, 201].includes(sdRec.status), JSON.stringify(sdRec.json));
+    await new Promise((res) => setTimeout(res, 100));
+    assert.equal(sent.length, 2);
+    fn.__setDepsForTest({});
+  });
+
   test('arus motor: angka di atas arus maks jadi temuan, motor yang mati boleh kosong', async () => {
     const subj = (await api('GET', '/api/forms/ampere', { as: 'tek' })).json.subjects[0];
     const cl = (await api('GET', `/api/forms/ampere/checklist?subject_id=${subj.id}`, { as: 'tek' })).json.sections;
