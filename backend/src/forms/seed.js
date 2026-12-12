@@ -371,11 +371,26 @@ const GROUNDING = {
 
 /* ---------- Pemeriksaan jembatan timbang ---------- */
 const baikBuruk = { severity: 'fix', good: 'Baik', bad: 'Buruk' };
+
+/** Jumlah load cell jembatan timbang Suaran; tiap load cell punya satu modul SSC. */
+export const WEIGHBRIDGE_LOAD_CELLS = 14;
+/** Butir per load cell: kondisi load cell (a-c) lalu modul SSC-nya (d-g). */
+export const LOAD_CELL_ITEMS = [
+  ck('a', 'Posisi load cell', baikBuruk),
+  ck('b', 'Kebersihan load cell', baikBuruk),
+  ck('c', 'Kondisi kabel load cell', baikBuruk),
+  ck('d', 'Modul SSC: kondisi fisik & box (utuh, tertutup rapat, tidak berkarat)', baikBuruk),
+  ck('e', 'Modul SSC: lampu indikator / status menyala normal', baikBuruk),
+  ck('f', 'Modul SSC: kabel & terminal kencang, tidak terkelupas', baikBuruk),
+  ck('g', 'Modul SSC: bagian dalam kering, bersih dari air & kotoran', baikBuruk),
+];
+export const loadCellTitle = (n) => `Load cell ${n} & modul SSC`;
+
 const WEIGHBRIDGE = {
   code: 'weighbridge',
   name: 'Form Pemeriksaan Jembatan Timbang',
   short_name: 'Jembatan Timbang',
-  description: 'Pemeriksaan kondisi jembatan timbang, load cell, dan peralatan control room.',
+  description: 'Pemeriksaan kondisi jembatan timbang, 14 load cell beserta modul SSC-nya, dan peralatan control room.',
   icon: 'scale',
   period: 'week',
   subject_label: 'Unit',
@@ -395,13 +410,9 @@ const WEIGHBRIDGE = {
         ck('3', 'Lampu indikasi traffic light', baikBuruk),
       ],
     },
-    ...Array.from({ length: 7 }, (_, i) => ({
-      title: `Kondisi fisik load cell ${i + 1}`,
-      items: [
-        ck('a', 'Posisi load cell', baikBuruk),
-        ck('b', 'Kebersihan load cell', baikBuruk),
-        ck('c', 'Kondisi kabel load cell', baikBuruk),
-      ],
+    ...Array.from({ length: WEIGHBRIDGE_LOAD_CELLS }, (_, i) => ({
+      title: loadCellTitle(i + 1),
+      items: LOAD_CELL_ITEMS,
     })),
     {
       title: 'Control room timbangan',

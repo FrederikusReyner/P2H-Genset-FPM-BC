@@ -136,7 +136,8 @@ describe('Form digital serbaguna', () => {
     const g = await own('grounding');
     assert.equal(g.subjects[0].name, 'Suaran - BMO 1');
     assert.equal(g.subjects[0].own_items, 21);
-    assert.equal((await own('weighbridge')).shared_items, 3 + 7 * 3 + 5);
+    // 14 load cell Suaran, tiap load cell: 3 butir load cell + 4 butir modul SSC
+    assert.equal((await own('weighbridge')).shared_items, 3 + 14 * 7 + 5);
     const tw = await own('trafo');
     assert.deepEqual(tw.subjects.map((s) => s.name).sort(), ['KM-28', 'KM-30']);
     assert.equal(tw.shared_items, 6 + 3 + 1 + 3 + 3 + 3 + 6);
@@ -716,6 +717,73 @@ describe('Form digital serbaguna', () => {
     await db.query(`DELETE FROM settings WHERE key = '_upgrade_panel_bmo_2026_12'`);
     assert.equal(await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, () => {}), 0, 'bendera terhapus pun tidak dobel');
     assert.equal((await bmoPanels()).length, 8);
+  });
+
+  test('jembatan timbang: 14 load cell + modul SSC, urutan bagian benar, server lama (7 load cell) ikut diperbarui sekali tanpa mengubah isian lama', async () => {
+    const sid = (await api('GET', '/api/forms/weighbridge', { as: 'tek' })).json.subjects[0].id;
+    const cl = (await api('GET', `/api/forms/weighbridge/checklist?subject_id=${sid}`, { as: 'tek' })).json.sections;
+    assert.equal(cl.length, 1 + 14 + 1);
+    assert.equal(cl[0].title, 'Jembatan & area');
+    assert.deepEqual(cl.slice(1, 15).map((s) => s.title), Array.from({ length: 14 }, (_, i) => `Load cell ${i + 1} & modul SSC`));
+    assert.equal(cl.at(-1).title, 'Control room timbangan');
+    assert.deepEqual(cl[14].items.map((i) => i.label), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    assert.ok(cl[14].items.slice(3).every((i) => i.text.startsWith('Modul SSC:') && i.good_label === 'Baik' && i.bad_label === 'Buruk'));
+
+    // database baru: pembaruan tidak mengubah apa-apa
+    const { upgradeWeighbridgeLoadCells } = await import('../src/forms/weighbridge.js');
+    assert.equal(await upgradeWeighbridgeLoadCells(() => {}), null, 'sudah ditandai saat server hidup');
+
+    // tiru server lama: form jembatan timbang versi 7 load cell (judul lama, 3 butir), lengkap dengan satu isian
+    const { seedForms } = await import('../src/forms/bootstrap.js');
+    const bb = { severity: 'fix', good: 'Baik', bad: 'Buruk' };
+    const ck = (label, text) => ({ label, text, kind: 'check', ...bb });
+    const OLD = {
+      code: 'wb_lama', name: 'Jembatan Timbang (lama)', short_name: 'JT lama', period: 'week', photo_required: true, sort_order: 99,
+      sections: [
+        { title: 'Jembatan & area', items: [ck('1', 'Struktur plat jembatan')] },
+        ...Array.from({ length: 7 }, (_, i) => ({
+          title: `Kondisi fisik load cell ${i + 1}`,
+          items: [ck('a', 'Posisi load cell'), ck('b', 'Kebersihan load cell'), ck('c', 'Kondisi kabel load cell')],
+        })),
+        { title: 'Control room timbangan', items: [ck('1', 'Kondisi APAR (control room timbangan)')] },
+      ],
+      subjects: [{ site: 'SRN', name: 'Jembatan Timbang lama', sections: [] }],
+    };
+    await seedForms(() => {}, [OLD]);
+    const typeId = (await db.query(`SELECT id FROM form_types WHERE code = 'wb_lama'`)).rows[0].id;
+    // admin pernah menonaktifkan satu butir: tetap nonaktif, tidak ditambah ulang
+    await db.query(
+      `UPDATE form_items SET is_active = false WHERE id = (SELECT i.id FROM form_items i JOIN form_sections s ON s.id = i.section_id
+        WHERE s.form_type_id = $1 AND s.title = 'Kondisi fisik load cell 2' AND i.label = 'b')`,
+      [typeId],
+    );
+    const oldIds = (await db.query('SELECT id FROM form_items WHERE form_type_id = $1 ORDER BY id', [typeId])).rows.map((r) => r.id);
+    const lsid = (await db.query('SELECT id FROM form_subjects WHERE form_type_id = $1', [typeId])).rows[0].id;
+    const before = (await api('GET', `/api/forms/wb_lama/checklist?subject_id=${lsid}`, { as: 'tek' })).json.sections;
+    const rec = await api('POST', '/api/forms/wb_lama/records', { as: 'tek', body: { subject_id: lsid, record_date: today, signature_png: SIG, answers: fill(before) } });
+    assert.equal(rec.status, 201, JSON.stringify(rec.json));
+
+    const flag = '_uji_wb_lama';
+    const r = await upgradeWeighbridgeLoadCells(() => {}, { code: 'wb_lama', flag });
+    assert.deepEqual(r, { renamed: 7, sectionsAdded: 7, itemsAdded: 7 * 4 + 7 * 7 });
+    const after = (await api('GET', `/api/forms/wb_lama/checklist?subject_id=${lsid}`, { as: 'tek' })).json.sections;
+    assert.deepEqual(after.map((s) => s.title), [
+      'Jembatan & area', ...Array.from({ length: 14 }, (_, i) => `Load cell ${i + 1} & modul SSC`), 'Control room timbangan',
+    ]);
+    assert.deepEqual(after[1].items.map((i) => i.label), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    assert.deepEqual(after[2].items.map((i) => i.label), ['a', 'c', 'd', 'e', 'f', 'g'], 'butir yang dinonaktifkan admin tetap nonaktif');
+    assert.deepEqual(after[14].items.map((i) => i.label), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    const stillThere = (await db.query('SELECT count(*)::int AS n FROM form_items WHERE id = ANY($1::int[])', [oldIds])).rows[0].n;
+    assert.equal(stillThere, oldIds.length, 'butir lama tidak dihapus');
+    // isian lama tetap memakai judul & teks saat diisi
+    const oldTitles = (await db.query('SELECT DISTINCT section_title FROM form_answers WHERE record_id = $1', [rec.json.id])).rows.map((x) => x.section_title);
+    assert.ok(oldTitles.includes('Kondisi fisik load cell 7') && !oldTitles.some((x) => x.includes('SSC')));
+
+    // dijalankan lagi (flag dihapus): tidak ada yang dobel
+    await db.query('DELETE FROM settings WHERE key = $1', [flag]);
+    assert.deepEqual(await upgradeWeighbridgeLoadCells(() => {}, { code: 'wb_lama', flag }), { renamed: 0, sectionsAdded: 0, itemsAdded: 0 });
+    await db.query('DELETE FROM form_records WHERE form_type_id = $1', [typeId]);
+    await db.query('DELETE FROM form_types WHERE id = $1', [typeId]);
   });
 
   test('P2H Genset tetap utuh: tabel lama tidak tersentuh', async () => {

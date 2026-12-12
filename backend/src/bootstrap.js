@@ -6,6 +6,7 @@ import { query, tx } from './db.js';
 import { addSubjectsOnce, seedForms } from './forms/bootstrap.js';
 import { PANEL_BMO } from './forms/seed.js';
 import { addToolsFromPdf } from './forms/tools.js';
+import { upgradeWeighbridgeLoadCells } from './forms/weighbridge.js';
 import { migrate } from './migrate.js';
 import { DEFAULT_SETTINGS } from './services/settings.js';
 
@@ -245,5 +246,7 @@ export async function bootstrap(log = console.log) {
   await addToolsFromPdf(log);
   // 8 MCC Binungan (daftar 6 Des 2026) untuk database yang form panel-nya sudah dimuat sebelumnya
   await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, log);
+  // jembatan timbang Suaran: 14 load cell + pengecekan modul SSC tiap load cell (database yang form-nya sudah dimuat)
+  await upgradeWeighbridgeLoadCells(log);
   await seedAdmin(log);
 }
