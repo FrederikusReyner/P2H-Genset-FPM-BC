@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { query, tx } from './db.js';
 import { addSubjectsOnce, seedForms } from './forms/bootstrap.js';
-import { PANEL_BMO, TRAFO_JALUR_2026_12 } from './forms/seed.js';
+import { AMPERE_SITES_2026_12, MOTOR_TERMINAL_2026_12, PANEL_BMO, TRAFO_JALUR_2026_12 } from './forms/seed.js';
 import { addToolsFromPdf } from './forms/tools.js';
 import { upgradeWeighbridgeLoadCells } from './forms/weighbridge.js';
 import { migrate } from './migrate.js';
@@ -248,6 +248,9 @@ export async function bootstrap(log = console.log) {
   await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, log);
   // 43 trafo semua site dari dokumen jalur distribusi power (database yang form trafo-nya sudah dimuat)
   await addSubjectsOnce('_upgrade_trafo_jalur_2026_12', 'trafo', TRAFO_JALUR_2026_12, log);
+  // motor Lati, Binungan, Sambarata, Gurimbang dari dokumen yang sama: form arus motor (per site) & terminal motor (per motor)
+  await addSubjectsOnce('_upgrade_ampere_jalur_2026_12', 'ampere', AMPERE_SITES_2026_12, log);
+  await addSubjectsOnce('_upgrade_motor_terminal_jalur_2026_12', 'motor_terminal', MOTOR_TERMINAL_2026_12, log);
   // jembatan timbang Suaran: 14 load cell + pengecekan modul SSC tiap load cell (database yang form-nya sudah dimuat)
   await upgradeWeighbridgeLoadCells(log);
   await seedAdmin(log);

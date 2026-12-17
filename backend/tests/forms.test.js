@@ -233,15 +233,42 @@ describe('Form digital serbaguna', () => {
     assert.equal(last.expected, 14, '6 panel Suaran + 8 MCC Binungan');
 
     const mt = (await api('GET', '/api/forms/motor_terminal')).json;
-    assert.equal(mt.subjects.length, 20);
+    const mtSrn = mt.subjects.find((x) => x.site_id === site.SRN);
+    // 20 motor Suaran (form kertas) + 105 motor Lati, Binungan, Sambarata, Gurimbang (dokumen jalur distribusi power)
+    assert.equal(mt.subjects.length, 20 + 105);
     assert.ok(mt.subjects.some((x) => x.name === 'CV-12' && x.detail === 'Inloading 1 · 132 kW'));
-    const mtCl = (await api('GET', `/api/forms/motor_terminal/checklist?subject_id=${mt.subjects[0].id}`)).json.sections;
+    const mtPer = {};
+    for (const x of mt.subjects) mtPer[x.site_id] = (mtPer[x.site_id] ?? 0) + 1;
+    assert.deepEqual(
+      { SRN: mtPer[site.SRN], LMO: mtPer[site.LMO], BMO: mtPer[site.BMO], SMO: mtPer[site.SMO], GMO: mtPer[site.GMO] },
+      { SRN: 20, LMO: 29, BMO: 37, SMO: 18, GMO: 21 },
+    );
+    assert.ok(mt.subjects.some((x) => x.name === 'PC-03 Motor 2' && x.site_id === site.BMO && x.detail === 'CR03 · 30 kW'));
+    assert.ok(mt.subjects.some((x) => x.name === 'CV-53' && x.detail === 'CR12'), 'kW tidak tertulis di dokumen: tanpa kW');
+    // arus motor: satu objek per site, bagian = beban / panel, arus maks belum diisi (dokumen hanya mencantumkan kW)
+    const ampAll = (await api('GET', '/api/forms/ampere')).json.subjects;
+    assert.deepEqual(ampAll.map((x) => x.name).sort(), ['Binungan', 'Gurimbang', 'Lati', 'Sambarata', 'Suaran']);
+    const lati = ampAll.find((x) => x.name === 'Lati');
+    assert.equal(lati.own_items, 29);
+    const latiCl = (await api('GET', `/api/forms/ampere/checklist?subject_id=${lati.id}`)).json.sections;
+    assert.deepEqual(latiCl.map((x) => x.title), ['BLC01', 'BLC02', 'CV28', 'CR01', 'CR07', 'CR09']);
+    const cv05 = latiCl[0].items[0];
+    assert.equal(cv05.text, 'CV-05');
+    assert.equal(cv05.spec, '200 kW');
+    assert.equal(cv05.max_value, null);
+    assert.deepEqual(cv05.fields.map((f) => f.key), ['k_r', 'k_s', 'k_t', 'm_r', 'm_s', 'm_t']);
+    // server lama: motor baru ditambahkan sekali, tidak dobel bila dijalankan lagi
+    const { addSubjectsOnce: addOnce } = await import('../src/forms/bootstrap.js');
+    const seedM = await import('../src/forms/seed.js');
+    assert.equal(await addOnce('_uji_motor_terminal', 'motor_terminal', seedM.MOTOR_TERMINAL_2026_12, () => {}), 0);
+    assert.equal(await addOnce('_uji_ampere', 'ampere', seedM.AMPERE_SITES_2026_12, () => {}), 0);
+    const mtCl = (await api('GET', `/api/forms/motor_terminal/checklist?subject_id=${mtSrn.id}`)).json.sections;
     assert.deepEqual(mtCl.map((x) => x.title), ['Koneksi terminal', 'Pemeriksaan fisik', 'Uji tahanan isolasi', 'Uji tahanan belitan', 'Uji tanpa beban']);
     // tahanan isolasi di bawah 1 MOhm jadi temuan; uji lain boleh dilewati
     const r = await api('POST', '/api/forms/motor_terminal/records', {
       as: 'tek',
       body: {
-        subject_id: mt.subjects[0].id,
+        subject_id: mtSrn.id,
         record_date: today,
         signature_png: SIG,
         answers: fill(mtCl, (it) => (it.text === 'Tahanan isolasi' ? { values: { uv: 50, uw: 50, vw: 50, ug: 0.4, vg: 30, wg: 30 } } : it.required ? null : 'skip')),

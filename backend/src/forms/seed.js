@@ -150,7 +150,7 @@ const motor = (label, text, kw, max) => ({
   kind: 'measure',
   unit: 'A',
   fields: RST,
-  spec: kw != null ? `${kw} kW · arus maks ${max} A` : null,
+  spec: kw != null ? `${kw} kW${max != null ? ` · arus maks ${max} A` : ''}` : null,
   max_value: max ?? null,
   severity: 'fix',
   required: false,
@@ -165,6 +165,61 @@ const sampler = (kwMax) =>
     ['5', 'Belt Feeder 2'],
     ['6', 'Secondary Sampler'],
   ].map(([l, t], i) => motor(l, t, kwMax[i][0], kwMax[i][1]));
+
+/* ---------- daftar motor site lain (dokumen "Jalur Distribusi Power all site PT. BC") ---------- */
+/*
+ * Dikelompokkan per beban / panel seperti di dokumen (BLC01, CR01, TL01, ...). Motor Suaran sudah ada di form
+ * pengukuran arus & terminal motor (dari form kertas, lengkap dengan arus maks nameplate), jadi tidak diulang.
+ * Dokumen hanya mencantumkan kW: arus maks dikosongkan (diisi admin dari nameplate di Kelola), jadi belum ada
+ * penilaian otomatis "di luar batas" untuk motor ini. [nama, kW, jumlah motor]; kW null = tidak tertulis di dokumen.
+ */
+export const MOTOR_JALUR_2026_12 = [
+  ['LMO', 'Lati', [
+    ['BLC01', [['CV-05', 200], ['CV-29', 200], ['VF-01', 45]]],
+    ['BLC02', [['CV-36', 315], ['CV-35', 90], ['CV-34', 132]]],
+    ['CV28', [['CV-28', 132]]],
+    ['CR01', [['CF-01', 90], ['PC CR01', 55, 2], ['SC CR01', 55, 2], ['CV-56', 75], ['CV-57', 75], ['CV-02', 90]]],
+    ['CR07', [['CF-07', 75], ['PC CR07', 30, 2], ['SC CR07', 55, 2], ['CV-26', 30], ['CV-27', 200]]],
+    // di dokumen CR09 juga tertulis "CF07"
+    ['CR09', [['CF-07 (CR09)', 75], ['PC CR09', 30, 2], ['SC CR09', 55, 2], ['CV-37', 75], ['CV-52', 200]]],
+  ]],
+  ['BMO', 'Binungan', [
+    ['TL01', [['CV-25', 200], ['CV-24', 22]]],
+    ['TL02', [['RF-01', 90], ['CV-42', 90]]],
+    ['CR03', [['CF-03', 75], ['PC-03', 30, 2], ['SC-03', 30, 2], ['CV-21', 75], ['CV-22', 90]]],
+    ['CR04', [['CF-04', 75], ['PC-04', 30, 2], ['SC-04', 30, 2], ['CV-20', 75], ['CV-23', 90]]],
+    ['CS', [['CS', 400, 2]]],
+    ['CR12', [['CF-12', 185], ['FB-02', 150], ['CV-53', null], ['SC-12', 150], ['CV-54', null]]],
+    ['TL03', [['RF-02', 90], ['CV-51', 90]]],
+    ['TL04', [['CV-55', 200]]],
+    ['CR11', [['CF-11', 185], ['FB-01', 150], ['CV-40', null], ['SC-11', 55, 2], ['CV-41', null]]],
+    ['CR13', [['CF-13', null], ['PC-13', null], ['CV-62', null]]],
+  ]],
+  ['SMO', 'Sambarata', [
+    ['CR08', [['CF-08', 75], ['PC-08', 30, 2], ['RS-08', 15], ['SC-08', 30, 2], ['CV-30', 132]]],
+    ['BLC', [['CV-31', 22], ['CV-32', 22], ['CV-33', 132]]],
+    ['CR10', [['CF-10', 75], ['PC-10', 30, 2], ['CV-38', 75], ['RS-10', 15], ['SC-10', 30, 2], ['CV-39', 132]]],
+  ]],
+  ['GMO', 'Gurimbang', [
+    ['CR14', [['CV-63', 90], ['PC-14', 55, 2], ['SC-14', 37, 2], ['CV-64', 55], ['CV-65', 132]]],
+    ['BLC', [['CV-66', 315], ['CV-67', 30], ['CV-68', 30]]],
+    ['OLC', [['CV-58', 200], ['CV-59', 75], ['CV-60', 90], ['CV-61', 90]]],
+    ['CR02', [['CF-02', 75], ['PC-02', 55, 2], ['CV-08', 30], ['SC-02', 55, 2], ['CV-09', 90]]],
+  ]],
+];
+/** Satu baris per motor fisik: "PC-03" 2 motor -> "PC-03 Motor 1", "PC-03 Motor 2". */
+const motorsOf = (list) => list.flatMap(([name, kw, n = 1]) => (n > 1 ? Array.from({ length: n }, (_, i) => ({ name: `${name} Motor ${i + 1}`, kw })) : [{ name, kw }]));
+/** Objek per site untuk form pengukuran arus (bagian = beban / panel). */
+export const AMPERE_SITES_2026_12 = MOTOR_JALUR_2026_12.map(([site, siteName, groups]) => ({
+  site,
+  name: siteName,
+  detail: 'Motor per beban / panel dari dokumen jalur distribusi power',
+  sections: groups.map(([title, list]) => ({ title, items: motorsOf(list).map((m, i) => motor(String(i + 1), m.name, m.kw, null)) })),
+}));
+/** Objek per motor untuk form terminal motor. */
+export const MOTOR_TERMINAL_2026_12 = MOTOR_JALUR_2026_12.flatMap(([site, , groups]) =>
+  groups.flatMap(([area, list]) => motorsOf(list).map((m) => ({ site, name: m.name, detail: m.kw != null ? `${area} · ${m.kw} kW` : area, sections: [] }))),
+);
 
 const AMPERE = {
   code: 'ampere',
@@ -209,6 +264,8 @@ const AMPERE = {
         { title: 'Pompa', items: [motor('1', 'KM-23 Motor 1', 37, 71), motor('1', 'KM-23 Motor 2', 37, 71), motor('2', 'KM-30', 11, 23.4), motor('3', 'Pompa Becoal', null, null)] },
       ],
     },
+    // Lati, Binungan, Sambarata, Gurimbang
+    ...AMPERE_SITES_2026_12,
   ],
 };
 
@@ -820,7 +877,10 @@ const MOTOR_TERMINAL = {
     ['Inloading 3', [['CV-46', 55], ['CV-47', 132], ['CV-48', 200], ['Tripercar CV-48', 5.5]]],
     ['Outloading', [['CV-10 Motor 1', 200], ['CV-10 Motor 2', 200], ['CV-14', 132], ['CV-15', 132], ['CV-18 Motor 1', 400], ['CV-18 Motor 2', 400], ['CV-19', 45], ['CV-49', 315], ['CV-50', 315]]],
     ['Pompa', [['Pompa KM-23 Motor 1', 37], ['Pompa KM-23 Motor 2', 37], ['Pompa KM-30', 11]]],
-  ].flatMap(([area, list]) => list.map(([name, kw]) => ({ site: 'SRN', name, detail: `${area} · ${kw} kW`, sections: [] }))),
+  ]
+    .flatMap(([area, list]) => list.map(([name, kw]) => ({ site: 'SRN', name, detail: `${area} · ${kw} kW`, sections: [] })))
+    // Lati, Binungan, Sambarata, Gurimbang
+    .concat(MOTOR_TERMINAL_2026_12),
 };
 
 export const FORM_SEED = [TOOLS_MONTHLY, AMPERE, SAFETY, METAL, GROUNDING, WEIGHBRIDGE, TRAFO, OIL_TRAP, PANEL, LCS, MOTOR_TERMINAL];
