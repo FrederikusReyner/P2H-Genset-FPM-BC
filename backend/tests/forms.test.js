@@ -139,7 +139,28 @@ describe('Form digital serbaguna', () => {
     // 14 load cell Suaran, tiap load cell: 3 butir load cell + 4 butir modul SSC
     assert.equal((await own('weighbridge')).shared_items, 3 + 14 * 7 + 5);
     const tw = await own('trafo');
-    assert.deepEqual(tw.subjects.map((s) => s.name).sort(), ['KM-28', 'KM-30']);
+    // KM-28 & KM-30 (lama) + 43 trafo dari dokumen jalur distribusi power semua site
+    assert.equal(tw.subjects.length, 2 + 43);
+    const perSite = {};
+    for (const s of tw.subjects) perSite[s.site_id] = (perSite[s.site_id] ?? 0) + 1;
+    assert.deepEqual(
+      { LMO: perSite[site.LMO], BMO: perSite[site.BMO], SRN: perSite[site.SRN], SMO: perSite[site.SMO], GMO: perSite[site.GMO] },
+      { LMO: 13, BMO: 11, SRN: 2 + 10, SMO: 3, GMO: 6 },
+    );
+    const names = tw.subjects.filter((s) => s.site_id === site.SRN).map((s) => s.name);
+    for (const n of ['KM-28', 'KM-30', 'Trafo Incoming PLTU Lati', 'Trafo Incoming PLTS Suaran', 'Trafo IL01', 'Trafo OL02']) assert.ok(names.includes(n), n);
+    const cr01 = tw.subjects.find((s) => s.name === 'Trafo CR01');
+    assert.equal(cr01.site_id, site.LMO);
+    assert.equal(cr01.detail, '20/0,38 kV · 1000 kVA · Beban: CF01, PC, SC, CV56, CV57, CV02');
+    // server lama (form trafo sudah dimuat): trafo baru ditambahkan sekali, tidak dobel bila dijalankan lagi
+    const { addSubjectsOnce } = await import('../src/forms/bootstrap.js');
+    const { TRAFO_JALUR_2026_12 } = await import('../src/forms/seed.js');
+    const typeId = (await db.query(`SELECT id FROM form_types WHERE code = 'trafo'`)).rows[0].id;
+    await db.query(`DELETE FROM form_subjects WHERE form_type_id = $1 AND name LIKE 'Trafo %'`, [typeId]);
+    assert.equal(await addSubjectsOnce('_uji_trafo', 'trafo', TRAFO_JALUR_2026_12, () => {}), 43);
+    await db.query(`DELETE FROM settings WHERE key = '_uji_trafo'`);
+    assert.equal(await addSubjectsOnce('_uji_trafo', 'trafo', TRAFO_JALUR_2026_12, () => {}), 0);
+    assert.equal((await own('trafo')).subjects.length, 2 + 43);
     assert.equal(tw.shared_items, 6 + 3 + 1 + 3 + 3 + 3 + 6);
     // tahanan grounding di atas 5 Ohm jadi temuan
     const cl = (await api('GET', `/api/forms/grounding/checklist?subject_id=${g.subjects[0].id}`, { as: 'tek' })).json.sections;

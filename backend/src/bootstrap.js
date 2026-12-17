@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { query, tx } from './db.js';
 import { addSubjectsOnce, seedForms } from './forms/bootstrap.js';
-import { PANEL_BMO } from './forms/seed.js';
+import { PANEL_BMO, TRAFO_JALUR_2026_12 } from './forms/seed.js';
 import { addToolsFromPdf } from './forms/tools.js';
 import { upgradeWeighbridgeLoadCells } from './forms/weighbridge.js';
 import { migrate } from './migrate.js';
@@ -246,6 +246,8 @@ export async function bootstrap(log = console.log) {
   await addToolsFromPdf(log);
   // 8 MCC Binungan (daftar 6 Des 2026) untuk database yang form panel-nya sudah dimuat sebelumnya
   await addSubjectsOnce('_upgrade_panel_bmo_2026_12', 'panel', PANEL_BMO, log);
+  // 43 trafo semua site dari dokumen jalur distribusi power (database yang form trafo-nya sudah dimuat)
+  await addSubjectsOnce('_upgrade_trafo_jalur_2026_12', 'trafo', TRAFO_JALUR_2026_12, log);
   // jembatan timbang Suaran: 14 load cell + pengecekan modul SSC tiap load cell (database yang form-nya sudah dimuat)
   await upgradeWeighbridgeLoadCells(log);
   await seedAdmin(log);
