@@ -139,16 +139,26 @@ describe('Form digital serbaguna', () => {
     // 14 load cell Suaran, tiap load cell: 3 butir load cell + 4 butir modul SSC
     assert.equal((await own('weighbridge')).shared_items, 3 + 14 * 7 + 5);
     const tw = await own('trafo');
-    // KM-28 & KM-30 (lama) + 43 trafo dari dokumen jalur distribusi power semua site
-    assert.equal(tw.subjects.length, 2 + 43);
+    // 43 trafo dari dokumen jalur distribusi power semua site (KM-28 & KM-30 lama sudah dihapus)
+    assert.equal(tw.subjects.length, 43);
     const perSite = {};
     for (const s of tw.subjects) perSite[s.site_id] = (perSite[s.site_id] ?? 0) + 1;
     assert.deepEqual(
       { LMO: perSite[site.LMO], BMO: perSite[site.BMO], SRN: perSite[site.SRN], SMO: perSite[site.SMO], GMO: perSite[site.GMO] },
-      { LMO: 13, BMO: 11, SRN: 2 + 10, SMO: 3, GMO: 6 },
+      { LMO: 13, BMO: 11, SRN: 10, SMO: 3, GMO: 6 },
     );
     const names = tw.subjects.filter((s) => s.site_id === site.SRN).map((s) => s.name);
-    for (const n of ['KM-28', 'KM-30', 'Trafo Incoming PLTU Lati', 'Trafo Incoming PLTS Suaran', 'Trafo IL01', 'Trafo OL02']) assert.ok(names.includes(n), n);
+    assert.ok(!names.includes('KM-28') && !names.includes('KM-30'), 'KM-28 / KM-30 dihapus');
+    for (const n of ['Trafo Incoming PLTU', 'Trafo Incoming PLTS Suaran', 'Trafo IL01', 'Trafo OL02']) assert.ok(names.includes(n), n);
+    // trafo dari PLTU di Lati, Binungan, Suaran: tanpa kata "Lati" di nama (asal daya tetap di keterangan)
+    const pltu = tw.subjects.filter((s) => s.name === 'Trafo Incoming PLTU');
+    assert.deepEqual(pltu.map((s) => s.site_id).sort(), [site.LMO, site.BMO, site.SRN].sort());
+    assert.ok(pltu.every((s) => s.detail.includes('PLTU Lati')));
+    assert.ok(!tw.subjects.some((s) => s.name === 'Trafo Incoming PLTU Lati'));
+    // server yang sudah menyimpan nama lama: sql/023 mengganti namanya
+    await db.query(`UPDATE form_subjects SET name = 'Trafo Incoming PLTU Lati' WHERE id = $1`, [pltu[0].id]);
+    await db.query((await import('node:fs')).readFileSync(new URL('../sql/023_trafo_incoming_pltu.sql', import.meta.url), 'utf8'));
+    assert.equal((await db.query('SELECT name FROM form_subjects WHERE id = $1', [pltu[0].id])).rows[0].name, 'Trafo Incoming PLTU');
     const cr01 = tw.subjects.find((s) => s.name === 'Trafo CR01');
     assert.equal(cr01.site_id, site.LMO);
     assert.equal(cr01.detail, '20/0,38 kV · 1000 kVA · Beban: CF01, PC, SC, CV56, CV57, CV02');
@@ -160,7 +170,23 @@ describe('Form digital serbaguna', () => {
     assert.equal(await addSubjectsOnce('_uji_trafo', 'trafo', TRAFO_JALUR_2026_12, () => {}), 43);
     await db.query(`DELETE FROM settings WHERE key = '_uji_trafo'`);
     assert.equal(await addSubjectsOnce('_uji_trafo', 'trafo', TRAFO_JALUR_2026_12, () => {}), 0);
-    assert.equal((await own('trafo')).subjects.length, 2 + 43);
+    assert.equal((await own('trafo')).subjects.length, 43);
+    // server lama yang masih punya KM-28 (sudah pernah diisi) dan KM-30 (belum): sql/022 menonaktifkan KM-28, menghapus KM-30
+    const mk = async (name) => (await db.query(`INSERT INTO form_subjects (form_type_id, site_id, name, detail) VALUES ($1,$2,$3,'Transformator') RETURNING id`, [typeId, site.SRN, name])).rows[0].id;
+    const km28 = await mk('KM-28');
+    const km30 = await mk('KM-30');
+    await db.query(
+      `INSERT INTO form_records (form_type_id, subject_id, site_id, record_date, user_id, filler_name, subject_name, site_name, result)
+       VALUES ($1,$2,$3,$4,(SELECT id FROM users LIMIT 1),'Uji','KM-28','Suaran','ok')`,
+      [typeId, km28, site.SRN, today],
+    );
+    const fs2 = await import('node:fs');
+    await db.query(fs2.readFileSync(new URL('../sql/022_hapus_trafo_km28_km30.sql', import.meta.url), 'utf8'));
+    const left = (await db.query('SELECT id, is_active FROM form_subjects WHERE id = ANY($1::int[])', [[km28, km30]])).rows;
+    assert.deepEqual(left, [{ id: km28, is_active: false }], 'KM-28 punya isian: dinonaktifkan; KM-30 dihapus');
+    assert.ok(!(await own('trafo')).subjects.some((s) => s.name === 'KM-28' && s.is_active), 'KM-28 tidak bisa diisi lagi');
+    await db.query('DELETE FROM form_records WHERE subject_id = $1', [km28]);
+    await db.query('DELETE FROM form_subjects WHERE id = $1', [km28]);
     assert.equal(tw.shared_items, 6 + 3 + 1 + 3 + 3 + 3 + 6);
     // tahanan grounding di atas 5 Ohm jadi temuan
     const cl = (await api('GET', `/api/forms/grounding/checklist?subject_id=${g.subjects[0].id}`, { as: 'tek' })).json.sections;
@@ -397,7 +423,12 @@ describe('Form digital serbaguna', () => {
     fn.__setDepsForTest({ ready: () => true, send: async (t) => void sent.push(t) });
     const wb = (await api('GET', '/api/forms/weighbridge')).json.type;
     assert.equal(wb.wa_all, true, 'jembatan timbang: setiap isian dikabarkan');
-    for (const code of ['safety_device', 'panel', 'tools_monthly']) assert.equal((await api('GET', `/api/forms/${code}`)).json.type.wa_all, false, code);
+    // bawaan: nyala untuk semua form yang tidak per shift / harian; form per shift (contoh P2H LV) hanya temuan
+    for (const t of (await api('GET', '/api/forms')).json.items) {
+      const ty = (await api('GET', `/api/forms/${t.code}`)).json.type;
+      assert.equal(ty.wa_all, !['shift', 'day'].includes(ty.period), `${t.code} (${ty.period})`);
+    }
+    assert.equal((await api('GET', '/api/forms/p2h_lv')).json.type.wa_all, false);
 
     const newSubject = async (name) => (await api('POST', '/api/forms/weighbridge/subjects', { body: { site_id: site.SRN, name } })).json.id;
     const submit = async (sid, fn2) => {
@@ -435,13 +466,14 @@ describe('Form digital serbaguna', () => {
     assert.equal(sent.length, 2, 'tidak ada pesan semua baik');
     await api('PUT', '/api/forms/weighbridge', { body: { wa_all: true } });
 
-    // form lain (tanpa saklar ini): isian yang semua baik tidak dikirim
+    // form mingguan lain (safety device) juga mengabarkan isian yang semua baik secara bawaan
     const sd = (await api('GET', '/api/forms/safety_device')).json;
     const sdCl = (await api('GET', `/api/forms/safety_device/checklist?subject_id=${sd.subjects[1].id}`, { as: 'tek' })).json.sections;
     const sdRec = await api('POST', '/api/forms/safety_device/records', { as: 'tek', body: { subject_id: sd.subjects[1].id, record_date: today, signature_png: SIG, answers: fill(sdCl) } });
     assert.ok([200, 201].includes(sdRec.status), JSON.stringify(sdRec.json));
     await new Promise((res) => setTimeout(res, 100));
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 3);
+    assert.match(sent[2], new RegExp(`^✅ \\*Safety Device · ${sd.subjects[1].name}: semua baik\\*`));
     fn.__setDepsForTest({});
   });
 
@@ -473,7 +505,9 @@ describe('Form digital serbaguna', () => {
   });
 
   test('trafo: butir mingguan wajib, butir tahunan boleh dilewati, pilihan cuaca, grounding tahunan di atas batas', async () => {
-    const subj = (await api('GET', '/api/forms/trafo', { as: 'tek' })).json.subjects.find((s) => s.name === 'KM-30');
+    const ov = (await api('GET', '/api/forms/trafo', { as: 'tek' })).json;
+    const subj = ov.subjects.find((s) => s.name === 'Trafo IL01');
+    assert.ok(subj, JSON.stringify(ov).slice(0, 600));
     const cl = (await api('GET', `/api/forms/trafo/checklist?subject_id=${subj.id}`, { as: 'tek' })).json.sections;
     assert.equal(cl.length, 7);
     const yearly = cl.filter((s) => s.title.startsWith('Tahunan')).flatMap((s) => s.items);
@@ -487,14 +521,14 @@ describe('Form digital serbaguna', () => {
     const ok = await api('POST', '/api/forms/trafo/records', { as: 'tek', body: body(fill(cl, weeklyOnly)) });
     assert.equal(ok.status, 201, JSON.stringify(ok.json));
     assert.equal(ok.json.result, 'ok');
-    const km28 = (await api('GET', '/api/forms/trafo', { as: 'tek' })).json.subjects.find((s) => s.name === 'KM-28');
+    const trafo2 = (await api('GET', '/api/forms/trafo', { as: 'tek' })).json.subjects.find((s) => s.name === 'Trafo OL02');
     const year = await api('POST', '/api/forms/trafo/records', {
       as: 'tek',
-      body: { ...body(fill(cl, (it) => (it.text === 'Resistance grounding' ? { values: { v: 7 } } : null)), { cuaca: 'Hujan' }), subject_id: km28.id },
+      body: { ...body(fill(cl, (it) => (it.text === 'Resistance grounding' ? { values: { v: 7 } } : null)), { cuaca: 'Hujan' }), subject_id: trafo2.id },
     });
     assert.equal(year.status, 201, JSON.stringify(year.json));
     assert.equal(year.json.n_fix, 1);
-    assert.equal((await api('GET', `/api/forms/trafo/checklist?subject_id=${km28.id}`, { as: 'tek' })).json.last_header.cuaca, 'Hujan');
+    assert.equal((await api('GET', `/api/forms/trafo/checklist?subject_id=${trafo2.id}`, { as: 'tek' })).json.last_header.cuaca, 'Hujan');
   });
 
   test('hak akses form per akun: hanya form yang diizinkan, P2H Genset ikut dijaga', async () => {

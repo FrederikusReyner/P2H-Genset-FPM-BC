@@ -142,7 +142,9 @@ function TypeSettings({ t }: { t: FormType }) {
           </label>
           <label className="check">
             <input type="checkbox" checked={v.wa_all} onChange={(e) => setV({ ...v, wa_all: e.target.checked })} />
-            <span>Kirim setiap isian baru, termasuk yang semua baik. Cocok untuk form yang jarang diisi (mis. seminggu sekali).</span>
+            <span>
+              Kirim setiap isian baru, termasuk yang semua baik. Bawaannya nyala untuk form yang jarang diisi (mingguan ke atas), mati untuk form per shift / harian.
+            </span>
           </label>
           <label className="check">
             <input type="checkbox" checked={v.wa_verify} onChange={(e) => setV({ ...v, wa_verify: e.target.checked })} />

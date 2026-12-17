@@ -400,7 +400,7 @@ const WEIGHBRIDGE = {
   verifier_label: 'Sub Section Head',
   doc_no: 'DOK IV-ALL-173-3.7.1',
   sort_order: 8,
-  wa_all: true, // seminggu sekali: setiap isian dikabarkan ke grup WhatsApp, termasuk yang semua baik
+  // setiap isian dikabarkan ke grup WhatsApp (bawaan semua form yang tidak per shift / harian, lihat forms/bootstrap.js)
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [
     {
@@ -439,7 +439,7 @@ const WEIGHBRIDGE = {
 const tr = (site, name, ratio, kva, about) => ({ site, name, detail: `${ratio} kV · ${kva} kVA · ${about}`, sections: [] });
 export const TRAFO_JALUR_2026_12 = [
   // Lati
-  tr('LMO', 'Trafo Incoming PLTU Lati', '20/0,38', 3000, 'Sumber: PLTU Lati (3x7 MW) ke bus 380 V PH Lati'),
+  tr('LMO', 'Trafo Incoming PLTU', '20/0,38', 3000, 'Sumber: PLTU Lati (3x7 MW) ke bus 380 V PH Lati'),
   tr('LMO', 'Trafo Outgoing 20 kV', '0,38/20', 3000, 'Bus 380 V PH Lati ke Cubicle SM6 jaringan 20 kV'),
   tr('LMO', 'Trafo BLC01', '20/0,38', 1000, 'Beban: CV05 200 kW, CV29 200 kW, VF01 45 kW'),
   tr('LMO', 'Trafo BLC02', '20/0,38', 1000, 'Beban: CV36 315 kW, CV35 90 kW, CV34 132 kW'),
@@ -453,7 +453,7 @@ export const TRAFO_JALUR_2026_12 = [
   tr('LMO', 'Trafo Enviro', '20/0,38', 50, 'Beban: Office Enviro'),
   tr('LMO', 'Trafo Handak', '20/0,38', 50, 'Beban: Handak, Nursery'),
   // Binungan KM01
-  tr('BMO', 'Trafo Incoming PLTU Lati', '20/0,38', 3000, 'Sumber: PLTU Lati (3x7 MW) ke bus 380 V PH Binungan'),
+  tr('BMO', 'Trafo Incoming PLTU', '20/0,38', 3000, 'Sumber: PLTU Lati (3x7 MW) ke bus 380 V PH Binungan'),
   tr('BMO', 'Trafo Outgoing 20 kV', '0,38/20', 3000, 'Bus 380 V PH Binungan ke Cubicle SM6 jaringan 20 kV'),
   tr('BMO', 'Trafo Office BMO', '20/0,38', 250, 'Beban: Office BMO, H_MTL (di diagram tertulis 0,380/20 kV)'),
   tr('BMO', 'Trafo WB02', '20/0,38', 250, 'Beban: WB02, Handak (di diagram tertulis 0,380/20 kV)'),
@@ -465,7 +465,7 @@ export const TRAFO_JALUR_2026_12 = [
   tr('BMO', 'Trafo CR11', '20/0,38', 1000, 'Beban: CR11 (CF11, FB01, CV40, SC11, CV41) dan CR13 (CF13, PC13, CV62)'),
   tr('BMO', 'Trafo CS', '20/0,38', 1600, 'Beban: CS 2x400 kW'),
   // Suaran
-  tr('SRN', 'Trafo Incoming PLTU Lati', '20/0,38', 4000, 'Sumber: PLTU Lati (3x7 MW) ke bus 380 V PH Suaran'),
+  tr('SRN', 'Trafo Incoming PLTU', '20/0,38', 4000, 'Sumber: PLTU Lati (3x7 MW) ke bus 380 V PH Suaran'),
   tr('SRN', 'Trafo Incoming PLTS Suaran', '20/0,38', 1000, 'Sumber: PLTS Suaran 720 kWp ke bus 380 V PH Suaran'),
   tr('SRN', 'Trafo Outgoing 6,6 kV 2500 kVA', '0,38/6,6', 2500, 'Bus 380 V PH Suaran ke jaringan 6,6 kV: RIM MTL, Hydrant, IL01, Ex. IL02'),
   tr('SRN', 'Trafo Outgoing 6,6 kV 2000 kVA', '0,38/6,6', 2000, 'Bus 380 V PH Suaran ke jaringan 6,6 kV: IL03, OL02'),
@@ -563,8 +563,7 @@ const TRAFO = {
     },
   ],
   subjects: [
-    { site: 'SRN', name: 'KM-30', detail: 'Transformator', sections: [] },
-    { site: 'SRN', name: 'KM-28', detail: 'Transformator', sections: [] },
+    // KM-28 & KM-30 (daftar awal) diganti daftar trafo dari dokumen jalur distribusi power (sql/022)
     ...TRAFO_JALUR_2026_12,
   ],
 };
