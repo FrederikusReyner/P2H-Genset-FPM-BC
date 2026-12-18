@@ -117,51 +117,77 @@ export const beatsActive = (cfg) => !!(cfg.enabled && /^https?:\/\//i.test(cfg.u
 
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
-const verifiedLine = (name, at) => (name && at ? [`Diverifikasi: ${name} · ${wita(new Date(at)).time} WITA`] : []);
+/*
+ * Deskripsi hazard: kalimat biasa dalam SATU baris (tanpa baris baru), urutannya
+ *   apa & di mana -> butir dan hasilnya -> catatan teknisi -> siapa & kapan -> tautan detail.
+ * Contoh:
+ *   Temuan perlu diperbaiki pada Safety Device CV-11 (Inloading), Suaran: Kondisi Junction Box Safety Device
+ *   (bagian Safety device) dinilai Tidak. Catatan teknisi: Rusak. Diperiksa Andi pada 18 Desember 2026, diverifikasi
+ *   Budi pukul 13:57 WITA. Detail dan foto: https://.../f/safety_device/r/1 (laporan otomatis P2H Fixed Plant).
+ */
 
-/** Teks "Deskripsi Temuan" P2H Genset: unit, bagian, butir, kode, catatan, pemeriksa, waktu. */
+/** Teks bebas dari pengguna jadi satu baris; akhiran titik dirapikan supaya tidak dobel. */
+const clean = (s) => String(s ?? '').replace(/\s*[\r\n]+\s*/g, ' ').replace(/\s+/g, ' ').trim();
+const sentence = (s) => {
+  const t = clean(s).replace(/[.\s]+$/, '');
+  return t ? `${t}.` : '';
+};
+const oneLine = (parts) => parts.map(sentence).filter(Boolean).join(' ').slice(0, 2000);
+
+/** "Diperiksa Andi pada Shift II, 18 Desember 2026, diverifikasi Budi pukul 13:57 WITA" */
+function whoWhen(filler, date, shift, supName, supAt) {
+  const day = `${shift ? `Shift ${shift === 1 ? 'I' : 'II'}, ` : ''}${longDate(String(date).slice(0, 10))}`;
+  const ver = supName && supAt ? `, diverifikasi ${clean(supName)} pukul ${wita(new Date(supAt)).time} WITA` : '';
+  return `Diperiksa ${clean(filler)} pada ${day}${ver}`;
+}
+const detailLink = (url) => `Detail dan foto: ${url} (laporan otomatis P2H Fixed Plant)`;
+const noteText = (note) => (clean(note) ? `Catatan teknisi: ${clean(note)}` : '');
+
+/** Teks "Deskripsi Temuan" P2H Genset. */
 export function buildDescription({ form, answer }) {
-  const unit = [form.unit_code, [form.unit_brand, form.unit_model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-  const code = answer.danger_code === 'AA' ? 'AA (STOP unit)' : 'A';
-  const lines = [
-    `[P2H Fixed Plant] Temuan kode ${code} pada genset ${unit}, ${form.site_name}.`,
-    `Bagian: ${answer.section_title}`,
-    `Butir ${answer.item_no}: ${answer.item_text}`,
-    `Kondisi: ${answer.condition === 'rusak' ? 'Rusak' : 'Perlu diperbaiki'}${answer.note ? `. Catatan: ${answer.note}` : ''}`,
-    `Diperiksa: ${form.inspector_name} · Shift ${form.shift === 1 ? 'I' : 'II'}, ${longDate(String(form.shift_date).slice(0, 10))}`,
-    ...verifiedLine(form.sup_name, form.sup_signed_at),
-    `No. P2H #${form.id}: ${config.appUrl}/p2h/${form.id}`,
-  ];
-  return lines.join('\n').slice(0, 2000);
+  const model = [form.unit_brand, form.unit_model].filter(Boolean).join(' ');
+  const level = answer.danger_code === 'AA' ? 'kode AA (unit STOP, jangan dijalankan sebelum diperbaiki)' : 'kode A (perlu diperbaiki)';
+  const cond = answer.condition === 'rusak' ? 'rusak' : 'perlu diperbaiki';
+  return oneLine([
+    `Temuan P2H ${level} pada genset ${form.unit_code}${model ? ` (${model})` : ''}, ${form.site_name}: ${clean(answer.item_text)} (bagian ${clean(answer.section_title)}) dalam kondisi ${cond}`,
+    noteText(answer.note),
+    whoWhen(form.inspector_name, form.shift_date, form.shift, form.sup_name, form.sup_signed_at),
+    detailLink(`${config.appUrl}/p2h/${form.id}`),
+  ]);
 }
 
 const fmtNum = (v) => String(v).replace('.', ',');
-/** Hasil ukur butir form digital, mis. "Hasil: 7 Ohm" atau "Kosongan R 52 A, Muatan R 410 A". */
+/** Hasil ukur butir form digital, mis. "terukur Kosongan R 200 A, di luar batas maks 81 A". */
 function measureText(a) {
   const vals = a.values && typeof a.values === 'object' ? a.values : {};
   const labels = Object.fromEntries((a.fields || []).map((f) => [f.key, f.label]));
+  const u = a.unit ? ` ${a.unit}` : '';
   const parts = Object.entries(vals)
     .filter(([, v]) => v !== null && v !== '' && v !== undefined)
-    .map(([k, v]) => `${labels[k] && labels[k] !== 'Hasil' ? `${labels[k]} ` : ''}${fmtNum(v)}${a.unit ? ` ${a.unit}` : ''}`);
-  const lim = [a.min_value != null ? `min ${fmtNum(a.min_value)}` : null, a.max_value != null ? `maks ${fmtNum(a.max_value)}` : null].filter(Boolean).join(', ');
-  return `di luar batas: ${parts.join(', ') || '-'}${lim ? ` (batas ${lim}${a.unit ? ` ${a.unit}` : ''})` : ''}`;
+    .map(([k, v]) => `${labels[k] && labels[k] !== 'Hasil' ? `${labels[k]} ` : ''}${fmtNum(v)}${u}`);
+  const lim = [a.min_value != null ? `min ${fmtNum(a.min_value)}${u}` : null, a.max_value != null ? `maks ${fmtNum(a.max_value)}${u}` : null]
+    .filter(Boolean)
+    .join(' / ');
+  return `terukur ${parts.join(', ') || '-'}, di luar batas${lim ? ` ${lim}` : ''}`;
 }
 
-/** Teks "Deskripsi Temuan" form digital: form, objek, bagian, butir, hasil, catatan, pengisi, waktu. */
+/** Teks "Deskripsi Temuan" form digital. */
 export function buildFormDescription({ rec, answer }) {
-  const when = `${longDate(String(rec.record_date).slice(0, 10))}${rec.shift ? `, Shift ${rec.shift === 1 ? 'I' : 'II'}` : ''}`;
-  const level = answer.severity === 'stop' ? 'STOP' : 'perlu diperbaiki';
-  const result = answer.kind === 'measure' ? measureText(answer) : answer.bad_label || 'Tidak baik';
-  const lines = [
-    `[P2H Fixed Plant] Temuan ${level} pada ${rec.type_name}: ${rec.subject_name}${rec.subject_detail ? ` (${rec.subject_detail})` : ''}, ${rec.site_name}.`,
-    `Bagian: ${answer.section_title}`,
-    `Butir ${answer.item_label ?? ''}${answer.item_label ? ': ' : ''}${answer.item_text}${answer.item_spec ? ` [${answer.item_spec}]` : ''}`,
-    `Hasil: ${result}${answer.note ? `. Catatan: ${answer.note}` : ''}`,
-    `Diperiksa: ${rec.filler_name} · ${when}`,
-    ...verifiedLine(rec.sup_name, rec.sup_signed_at),
-    `Rincian: ${config.appUrl}/f/${rec.type_code}/r/${rec.id}`,
-  ];
-  return lines.join('\n').slice(0, 2000);
+  const level = answer.severity === 'stop' ? 'STOP (jangan dioperasikan sebelum diperbaiki)' : 'perlu diperbaiki';
+  // keterangan objek dalam kurung, kecuali nama objek sudah berkurung (mis. "Electric Suaran (ESUA)")
+  const subject = `${rec.subject_name}${rec.subject_detail && !String(rec.subject_name).includes('(') ? ` (${clean(rec.subject_detail)})` : ''}`;
+  // objek yang namanya sama dengan site (mis. arus motor "Suaran"): site tidak ditulis dua kali
+  const where = clean(rec.subject_name).toLowerCase() === clean(rec.site_name).toLowerCase() ? subject : `${subject}, ${rec.site_name}`;
+  // spesifikasi butir ukur (mis. "45 kW · arus maks 81 A") sudah tercermin di batasnya, jadi hanya untuk butir cek (mis. data alat)
+  const spec = answer.kind !== 'measure' && answer.item_spec ? ` [${clean(answer.item_spec)}]` : '';
+  const item = `${clean(answer.item_text)}${spec} (bagian ${clean(answer.section_title)})`;
+  const result = answer.kind === 'measure' ? measureText(answer) : `dinilai "${answer.bad_label || 'tidak baik'}"`;
+  return oneLine([
+    `Temuan ${level} pada ${rec.type_short || rec.type_name} ${where}: ${item} ${result}`,
+    noteText(answer.note),
+    whoWhen(rec.filler_name, rec.record_date, rec.shift, rec.sup_name, rec.sup_signed_at),
+    detailLink(`${config.appUrl}/f/${rec.type_code}/r/${rec.id}`),
+  ]);
 }
 
 /**

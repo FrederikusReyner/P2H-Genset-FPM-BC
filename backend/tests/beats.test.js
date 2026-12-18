@@ -228,11 +228,14 @@ describe('Kiriman temuan P2H ke BEATS (Hazard)', () => {
     assert.equal(p.ffr.length, 1);
     assert.equal(p.ffr[0].image, PHOTO_RAW.toString('base64'), 'foto base64 tanpa awalan data:');
     assert.match(p.deskripsi, new RegExp(units[0].code));
-    assert.match(p.deskripsi, /kode AA \(STOP unit\)/);
+    assert.match(p.deskripsi, /^Temuan P2H kode AA \(unit STOP, jangan dijalankan sebelum diperbaiki\) pada genset /);
     assert.ok(p.deskripsi.includes(aa.text), 'butir temuan disebut');
     assert.match(p.deskripsi, /Kabel terminal terbakar/);
-    assert.match(p.deskripsi, /Diverifikasi: Uji sup/);
+    assert.match(p.deskripsi, /, diverifikasi Uji sup pukul \d{2}:\d{2} WITA\. /);
     assert.match(p.deskripsi, /https:\/\/p2h\.example\.test\/p2h\/\d+/);
+    // satu baris: tanpa baris baru, bagian dipisah " | "
+    assert.ok(!/[\r\n]/.test(p.deskripsi), p.deskripsi);
+    assert.match(p.deskripsi, /: .+ \(bagian .+\) dalam kondisi rusak\. Catatan teknisi: Kabel terminal terbakar\. Diperiksa Uji tek pada Shift I, .+, diverifikasi .+\. Detail dan foto: https?:\/\/\S+\/p2h\/\d+ \(laporan otomatis P2H Fixed Plant\)\.$/);
 
     const row = (await reports(ctxForm.first))[0];
     assert.equal(row.status, 'sent');
@@ -407,10 +410,12 @@ describe('Kiriman temuan P2H ke BEATS (Hazard)', () => {
       for (const k of ['idPerusahaan', 'idPelapor', 'idSumberdata', 'idStatus']) assert.notEqual(p[k], null, `${t.code}: ${k}`);
       assert.ok(p.deskripsi.includes(subj.name), `${t.code}: objek disebut`);
       assert.ok(p.deskripsi.includes(bad.text), `${t.code}: butir disebut`);
-      assert.match(p.deskripsi, new RegExp(`/f/${t.code}/r/${rec.json.id}$`), `${t.code}: tautan isian`);
+      assert.ok(p.deskripsi.includes(`/f/${t.code}/r/${rec.json.id} `), `${t.code}: tautan isian`);
       assert.match(p.deskripsi, bad.severity === 'stop' ? /Temuan STOP/ : /Temuan perlu diperbaiki/);
-      if (bad.kind === 'measure') assert.match(p.deskripsi, /Hasil: di luar batas: .+\(batas /, `${t.code}: hasil ukur`);
-      else assert.match(p.deskripsi, new RegExp(`Hasil: ${bad.bad_label}\\. Catatan: Temuan uji BEATS`));
+      if (bad.kind === 'measure') assert.match(p.deskripsi, /\) terukur .+, di luar batas (min|maks) /, `${t.code}: hasil ukur`);
+      else assert.match(p.deskripsi, new RegExp(`dinilai "${bad.bad_label}"\\. Catatan teknisi: Temuan uji BEATS\\.`));
+      assert.ok(!/[\r\n]/.test(p.deskripsi), `${t.code}: deskripsi satu baris: ${p.deskripsi}`);
+      assert.match(p.deskripsi, new RegExp(`^Temuan (perlu diperbaiki|STOP .+) pada ${t.short_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} .+: .+ \\(bagian .+\\) .+\\. Diperiksa .+ pada .+, diverifikasi .+ pukul .+ WITA\\. Detail dan foto: \\S+/f/${t.code}/r/${rec.json.id} \\(laporan otomatis P2H Fixed Plant\\)\\.$`), t.code);
       tested.push(`${t.code}:${bad.kind}/${bad.severity}`);
     }
     assert.equal(tested.length, types.length, `semua form teruji: ${tested.join(', ')}`);
@@ -432,7 +437,7 @@ describe('Kiriman temuan P2H ke BEATS (Hazard)', () => {
     assert.ok(await waitFor(async () => (await formReports(stopRec.json.id)).every((x) => x.status === 'sent')));
     const sp = sent.at(-1).body;
     assert.equal(sp.idQuickAction, 2, 'STOP = STOP pekerjaan sampai temuan diperbaiki');
-    assert.match(sp.deskripsi, /^\[P2H Fixed Plant\] Temuan STOP pada /);
+    assert.match(sp.deskripsi, /^Temuan STOP \(jangan dioperasikan sebelum diperbaiki\) pada Safety Device Uji STOP/);
     assert.ok(sp.deskripsi.includes('Uji STOP'));
 
     const list = (await api('GET', '/api/admin/beats/reports')).json.items;
@@ -482,7 +487,7 @@ describe('Kiriman temuan P2H ke BEATS (Hazard)', () => {
     const p = sent.at(-1).body;
     assert.equal(p.locationLatitude, -1.9876543, 'koordinat dari lokasi HP');
     assert.equal(p.locationLongitude, 117.1234567);
-    assert.match(p.deskripsi, /Pengukuran Arus Motor/);
+    assert.match(p.deskripsi, /^Temuan perlu diperbaiki pada Arus Motor /);
   });
 
   test('sub ketidaksesuaian otomatis dari teks butir; pilihan admin per butir tetap didahulukan; alat tools selalu bawaan', () => {
