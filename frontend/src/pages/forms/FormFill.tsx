@@ -8,6 +8,7 @@ import { Empty, ErrorBox, Field, SectionTitle, Segmented, Spinner } from '../../
 import { ApiError, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { addDays, dayName, parseNum, shiftLabel, shortDate, todayWita } from '../../lib/format';
+import { geoLabel, useGeolocation } from '../../lib/geo';
 import { enqueue } from '../../lib/outbox';
 import { FORM_PHOTO_BASE, RESULT_TEXT, formPath, limitText, useFormChecklist, useFormOverview , lowerFirst } from '../../lib/forms';
 import { MAX_PHOTOS, compressImage } from '../../lib/photos';
@@ -127,6 +128,9 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
   const items = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 
   const [uuid] = useState(newUuid);
+  // lokasi HP saat form diisi, untuk koordinat laporan hazard ke BEATS (hanya saat mengisi baru)
+  const geo = useGeolocation(!edit);
+  const geoInfo = geoLabel(geo);
   const [date, setDate] = useState(detail?.record.record_date ?? (t.period === 'shift' ? ov.shift.shift_date : todayWita()));
   const [shift, setShift] = useState<1 | 2>((detail?.record.shift as 1 | 2) || ov.shift.shift);
   const [header, setHeader] = useState<Record<string, string>>(() =>
@@ -229,6 +233,10 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
         if (a.note.trim().length < 3) e.push({ key, msg: `${it.text}: tulis catatan singkat.` });
         if (it.needs_photo && a.photos.length + a.keep.length < 1) e.push({ key, msg: `${it.text}: lampirkan foto (wajib).` });
       }
+      // butir ukur di luar batas = temuan: foto wajib (laporan hazard BEATS wajib berfoto)
+      if (it.kind === 'measure' && it.severity !== 'note' && it.needs_photo && isBad(it, a) && (a?.photos.length ?? 0) + (a?.keep.length ?? 0) < 1) {
+        e.push({ key, msg: `${it.text}: di luar batas, lampirkan foto (wajib).` });
+      }
     }
     if (missing && firstMissing) e.push({ key: firstMissing, msg: `Masih ada ${missing} butir wajib yang belum diisi (ketuk untuk ke yang pertama).` });
     if (subjectId && items.length && !items.some((it) => isAnswered(it, answers[it.id]) || (it.kind === 'measure' && measureState(it, answers[it.id]).any)))
@@ -284,7 +292,10 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
       use_saved_signature: sigMode === 'saved' && !signature && !!user?.signature_png,
       save_signature: !!signature && saveSig,
     };
-    if (!edit) Object.assign(payload, { client_uuid: uuid, subject_id: subjectId, record_date: date, shift: t.period === 'shift' ? shift : 0, filled_at: new Date().toISOString() });
+    if (!edit) {
+      Object.assign(payload, { client_uuid: uuid, subject_id: subjectId, record_date: date, shift: t.period === 'shift' ? shift : 0, filled_at: new Date().toISOString() });
+      if (geo.kind === 'ok') Object.assign(payload, { gps: geo.fix });
+    }
     setBusy(true);
     try {
       const r = edit
@@ -451,6 +462,11 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
               </Link>
             </div>
           </div>
+        )}
+        {!edit && geoInfo.text && (
+          <p className={`small geo-note geo-note--${geoInfo.tone}`} role="status">
+            <Icon name="pin" size={14} /> {geoInfo.text}
+          </p>
         )}
       </section>
 
@@ -739,8 +755,8 @@ const ItemRow = memo(function ItemRow({
             max={MAX_PHOTOS}
             busy={photoBusy}
             base={FORM_PHOTO_BASE}
-            required={it.kind === 'check' && it.needs_photo}
-            invalid={invalid && it.kind === 'check' && it.needs_photo && ans.photos.length + ans.keep.length === 0}
+            required={it.needs_photo && (it.kind === 'check' || it.severity !== 'note')}
+            invalid={invalid && it.needs_photo && (it.kind === 'check' || it.severity !== 'note') && ans.photos.length + ans.keep.length === 0}
             label={it.text}
             onAdd={(files) => onAddPhotos(it.id, files)}
             onRemoveNew={(i) => onPatch(it.id, { photos: ans.photos.filter((_, j) => j !== i) })}

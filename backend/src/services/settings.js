@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = {
   shift2_start: '18:00',
   require_signature: true,
   a_deadline_hours: 12,
+  beats: {}, // kiriman temuan ke BEATS (Hazard); bawaannya di services/beats.js
 };
 
 let cache = null;

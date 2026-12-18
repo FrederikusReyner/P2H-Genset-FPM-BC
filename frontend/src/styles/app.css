@@ -2075,3 +2075,84 @@
   align-items: center;
   gap: 6px;
 }
+
+/* ---------- lokasi HP di form P2H ---------- */
+.geo-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.geo-note--ok {
+  color: var(--ok, var(--brand-deep));
+}
+.geo-note--muted {
+  color: var(--ink-2);
+}
+.geo-note--warn {
+  color: var(--warn-ink, #8a5a00);
+}
+
+/* ---------- kiriman ke BEATS (Hazard) ---------- */
+.beats__h {
+  margin: 8px 0 0;
+  font-family: var(--font-cond);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.beats__dummy {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  vertical-align: middle;
+}
+.beats__sites .input {
+  min-width: 110px;
+}
+.beats__sites td {
+  vertical-align: top;
+}
+.beats__items summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.beats__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.beats__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #d9dccf);
+  border-radius: 10px;
+}
+.beats__row .grow {
+  min-width: 220px;
+}
+.beats__acts {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+.beats__json {
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--frame);
+  color: var(--on-frame);
+  font-family: var(--font-mono, monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

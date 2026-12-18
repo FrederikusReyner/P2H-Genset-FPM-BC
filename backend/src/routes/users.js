@@ -35,6 +35,7 @@ async function cleanAccess(role, list) {
 }
 
 const COLS = `id, nrp, name, role, site_id, company, job_title, phone, is_active, must_change_password, form_access,
+  beats_employee_id, beats_company_id,
   last_login_at, created_at, (signature_png IS NOT NULL) AS has_signature,
   (SELECT count(*)::int FROM push_subscriptions ps WHERE ps.user_id = users.id) AS devices`;
 
@@ -42,6 +43,10 @@ r.get('/', async (_req, res) => {
   const { rows } = await query(`SELECT ${COLS} FROM users ORDER BY is_active DESC, role, name`);
   res.json({ items: rows });
 });
+
+// ID karyawan dan ID perusahaan orang ini di BEATS (untuk laporan hazard); kosong = pakai nilai cadangan di Pengaturan
+const beatsId = z.number().int().positive().max(9_999_999_999_999).nullable().optional();
+const BeatsIds = { beats_employee_id: beatsId, beats_company_id: beatsId };
 
 const UserIn = z.object({
   nrp: z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9._-]+$/, 'hanya huruf, angka, titik, garis'), // No SID
@@ -53,6 +58,7 @@ const UserIn = z.object({
   phone: z.string().trim().max(30).nullable().optional(),
   password: z.string().min(5).max(100).optional(),
   form_access: z.array(z.string().max(40)).max(60).nullable().optional(),
+  ...BeatsIds,
 });
 
 r.post('/', async (req, res) => {
@@ -63,9 +69,13 @@ r.post('/', async (req, res) => {
   const password = b.password || randomPassword();
   const hash = await bcrypt.hash(password, 10);
   const { rows } = await query(
-    `INSERT INTO users (nrp, name, password_hash, role, site_id, company, job_title, phone, must_change_password, form_access)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9) RETURNING ${COLS}`,
-    [b.nrp, b.name, hash, b.role, b.role === 'admin' ? null : b.site_id, b.company || null, b.job_title || null, b.phone || null, await cleanAccess(b.role, b.form_access)],
+    `INSERT INTO users (nrp, name, password_hash, role, site_id, company, job_title, phone, must_change_password, form_access,
+                        beats_employee_id, beats_company_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10,$11) RETURNING ${COLS}`,
+    [
+      b.nrp, b.name, hash, b.role, b.role === 'admin' ? null : b.site_id, b.company || null, b.job_title || null, b.phone || null,
+      await cleanAccess(b.role, b.form_access), b.beats_employee_id ?? null, b.beats_company_id ?? null,
+    ],
   );
   await audit(null, req.user, 'user.create', 'user', rows[0].id, { nrp: b.nrp, role: b.role });
   res.status(201).json({ item: rows[0], initial_password: password });
@@ -80,6 +90,7 @@ const UserUpdate = z.object({
   phone: z.string().trim().max(30).nullable().optional(),
   is_active: z.boolean(),
   form_access: z.array(z.string().max(40)).max(60).nullable().optional(),
+  ...BeatsIds,
 });
 
 r.put('/:id', async (req, res) => {
@@ -92,12 +103,17 @@ r.put('/:id', async (req, res) => {
   const { rows } = await query(
     `UPDATE users SET name = $2, role = $3, site_id = $4, company = $5, job_title = $6, phone = $7, is_active = $8,
             form_access = CASE WHEN $9::boolean THEN $10::text[] ELSE form_access END,
+            beats_employee_id = CASE WHEN $11::boolean THEN $12::bigint ELSE beats_employee_id END,
+            beats_company_id = CASE WHEN $13::boolean THEN $14::bigint ELSE beats_company_id END,
             token_version = CASE WHEN $8 = false OR role <> $3 OR site_id IS DISTINCT FROM $4 THEN token_version + 1 ELSE token_version END,
             updated_at = now()
       WHERE id = $1 RETURNING ${COLS}`,
     [
       id, b.name, b.role, b.role === 'admin' ? null : b.site_id, b.company || null, b.job_title || null, b.phone || null, b.is_active,
       b.form_access !== undefined || b.role === 'admin', await cleanAccess(b.role, b.form_access ?? null),
+      // ID BEATS hanya diubah bila dikirim (form lama yang tidak mengirimnya tidak menghapus isian)
+      b.beats_employee_id !== undefined, b.beats_employee_id ?? null,
+      b.beats_company_id !== undefined, b.beats_company_id ?? null,
     ],
   );
   if (!rows[0]) throw notFound('Pengguna tidak ditemukan.');

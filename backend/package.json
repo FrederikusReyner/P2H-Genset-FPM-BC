@@ -17,7 +17,8 @@
     "test": "node --test tests/api.test.js",
     "test:wa": "node --test tests/whatsapp.test.js tests/wa-report.test.js tests/wa-shift.test.js",
     "test:rekap": "node --test tests/wa-report.test.js tests/wa-shift.test.js",
-    "test:forms": "node --test tests/forms.test.js"
+    "test:forms": "node --test tests/forms.test.js",
+    "test:beats": "node --test tests/beats.test.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "7.0.0-rc14",

@@ -6,6 +6,7 @@ import { CAN_FILL, CAN_SIGN, requireAuth, requireRole, scopeOf, GENSET_CODE, req
 import { MAX_PHOTOS_PER_ITEM, assertPngDataUrl, decodePhoto, idParam, numOrNull, parse } from '../middleware/validate.js';
 import { cleanParams, PARAMS } from '../params.js';
 import { audit } from '../services/audit.js';
+import { queueHazardsForForm } from '../services/beats.js';
 import { notifyEvent } from '../services/push.js';
 import { getSettings } from '../services/settings.js';
 import { sendShiftSummaryIfDue } from '../services/wa-report.js';
@@ -46,12 +47,24 @@ const FormBase = {
   save_signature: z.boolean().optional(),
 };
 
+// lokasi HP saat P2H diisi (untuk koordinat laporan hazard BEATS); boleh kosong bila HP tidak memberi lokasi
+const GpsIn = z
+  .object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    accuracy: z.number().min(0).max(100_000).nullable().optional(),
+    at: z.string().datetime().nullable().optional(),
+  })
+  .nullable()
+  .optional();
+
 const FormCreate = z.object({
   client_uuid: z.string().uuid().optional(),
   unit_id: z.number().int(),
   shift_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   shift: z.number().int().min(1).max(2),
   filled_at: z.string().datetime().optional(),
+  gps: GpsIn,
   ...FormBase,
 });
 
@@ -384,6 +397,8 @@ r.post('/', requireRole(...CAN_FILL), async (req, res) => {
     const now = Date.now();
     if (t <= now + 10 * 60_000 && t >= now - 8 * 86400_000) filledAt = new Date(t).toISOString();
   }
+  const gps = b.gps ?? null;
+  const gpsAt = gps?.at && !Number.isNaN(new Date(gps.at).getTime()) ? new Date(gps.at).toISOString() : null;
 
   const out = await tx(async (c) => {
     // kiriman ulang dari HP (sinyal putus-nyambung): kembalikan yang sudah ada, jangan buat dobel
@@ -419,8 +434,9 @@ r.post('/', requireRole(...CAN_FILL), async (req, res) => {
       `INSERT INTO p2h_forms
          (client_uuid, unit_id, site_id, shift_date, shift, user_id, inspector_name, inspector_nrp, inspector_company,
           unit_code, unit_old_code, unit_brand, unit_model, site_name, job_site, location,
-          hm_start, hm_end, params, notes, signature_png, result, n_aa, n_a, filled_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20,$21,$22,$23,$24,$25)
+          hm_start, hm_end, params, notes, signature_png, result, n_aa, n_a, filled_at,
+          gps_lat, gps_lng, gps_accuracy, gps_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
        ON CONFLICT DO NOTHING
        RETURNING id`,
       [
@@ -430,6 +446,7 @@ r.post('/', requireRole(...CAN_FILL), async (req, res) => {
         (b.location || u.location || null),
         b.hm_start ?? null, b.hm_end ?? null, JSON.stringify(params), b.notes || null, sig,
         sum.result, sum.n_aa, sum.n_a, filledAt,
+        gps?.lat ?? null, gps?.lng ?? null, gps?.accuracy ?? null, gps ? gpsAt : null,
       ],
     );
     if (!ins.rowCount) {
@@ -613,7 +630,14 @@ async function verifyHandler(req, res) {
     );
     await audit(c, req.user, 'p2h.verify', 'p2h', id);
   });
-  res.json({ ok: true });
+  // temuan A / AA dicatat untuk dikirim ke BEATS (Hazard). Kegagalan di sini tidak membatalkan verifikasi.
+  let beats = null;
+  try {
+    beats = await queueHazardsForForm(id);
+  } catch (err) {
+    console.error('[beats] gagal mencatat temuan:', err.message);
+  }
+  res.json({ ok: true, beats });
 }
 r.post('/:id/verify', requireRole(...CAN_SIGN), verifyHandler);
 r.post('/:id/sign', requireRole(...CAN_SIGN), verifyHandler); // nama lama, tetap dilayani

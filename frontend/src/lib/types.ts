@@ -639,6 +639,78 @@ export interface UserRow {
   has_signature: boolean;
   devices: number;
   form_access: string[] | null;
+  /** ID karyawan dan ID perusahaan orang ini di BEATS (laporan hazard); kosong = pakai cadangan di Pengaturan */
+  beats_employee_id: number | string | null;
+  beats_company_id: number | string | null;
+}
+
+/** Pengaturan BEATS per site (ID dari aplikasi BEATS, Form Hazard). */
+export interface BeatsSite {
+  lokasi: number | null;
+  pja: number | null;
+  pja_child: number | null;
+  ket_lokasi: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+/** Kiriman temuan P2H (A / AA) ke BEATS sebagai laporan Hazard. */
+export interface BeatsConfig {
+  enabled: boolean;
+  url: string;
+  api_key_header: string;
+  tools_observation: number | null;
+  obyek: number | null;
+  obyek_detil_default: number | null;
+  item_obyek_detil: Record<string, number>;
+  quick_action_aa: number | null;
+  quick_action_a: number | null;
+  sumber_data: number | null;
+  status: number | null;
+  fallback_company_id: number | null;
+  fallback_pic_id: number | null;
+  fallback_pelapor_id: number | null;
+  sites: Record<string, BeatsSite>;
+}
+
+export type BeatsReportStatus = 'pending' | 'sent' | 'failed' | 'skipped';
+
+export interface BeatsInfo {
+  config: BeatsConfig;
+  active: boolean;
+  api_key_set: boolean;
+  dummy: Record<string, number>;
+  sub_options: { id: number; name: string }[];
+  counts: Partial<Record<BeatsReportStatus, number>>;
+}
+
+export interface BeatsReport {
+  id: number;
+  status: BeatsReportStatus;
+  attempts: number;
+  last_error: string | null;
+  hazard_ref: string | null;
+  sent_at: string | null;
+  created_at: string;
+  next_try_at: string;
+  /** "P2H Genset" atau nama form digital (mis. Safety Device) */
+  source: string;
+  /** unit genset / objek form */
+  subject: string;
+  site_name: string;
+  record_date: string;
+  /** 1 / 2 = shift; 0 = form tidak per shift */
+  shift: number;
+  sup_name: string | null;
+  /** temuan berat: AA (P2H) / STOP (form digital) */
+  severe: boolean;
+  /** A / AA (P2H), STOP / Perbaiki (form digital) */
+  level: string;
+  section_title: string;
+  item_no: string | null;
+  item_text: string;
+  /** alamat isian di aplikasi */
+  path: string;
 }
 
 /** Isi yang dikirim saat membuat / mengubah P2H */
@@ -648,6 +720,8 @@ export interface P2HPayload {
   shift_date?: string;
   shift?: number;
   filled_at?: string;
+  /** lokasi HP saat P2H diisi (koordinat laporan hazard BEATS); tidak dikirim bila HP tidak memberi lokasi */
+  gps?: { lat: number; lng: number; accuracy: number | null; at: string } | null;
   location?: string | null;
   job_site?: string | null;
   hm_start?: number | null;

@@ -5,6 +5,9 @@ import { badRequest, notFound } from '../errors.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { idParam, parse } from '../middleware/validate.js';
 import { audit } from '../services/audit.js';
+import {
+  BEATS_DUMMY, BEATS_SUB_OPTIONS, beatsActive, beatsApiKey, getBeatsConfig, loadHazard, resendHazard, saveBeatsConfig,
+} from '../services/beats.js';
 import { getSettings, saveSettings } from '../services/settings.js';
 import { cancelPairing, listGroups, logoutGateway, setTarget, startPairing } from '../services/wa-gateway.js';
 import { sendTestToGroup, whatsappStatus } from '../services/whatsapp.js';
@@ -95,6 +98,108 @@ r.put('/whatsapp/group', async (req, res) => {
 r.post('/whatsapp/test', async (req, res) => {
   const out = await sendTestToGroup(req.user.name);
   await audit(null, req.user, 'whatsapp.test', 'settings', null, { ok: out.ok });
+  res.json(out);
+});
+
+/* ---------------- kiriman temuan ke BEATS (Hazard) ---------------- */
+
+const bid = z.number().int().positive().max(9_999_999_999_999).nullable();
+const coord = (min, max) => z.number().min(min).max(max).nullable();
+const BeatsSiteIn = z.object({
+  lokasi: bid,
+  pja: bid,
+  pja_child: bid,
+  ket_lokasi: z.string().trim().max(80),
+  lat: coord(-90, 90),
+  lng: coord(-180, 180),
+});
+const BeatsIn = z.object({
+  enabled: z.boolean(),
+  url: z.union([z.literal(''), z.string().trim().max(500).regex(/^https?:\/\/\S+$/i, 'alamat API harus diawali http:// atau https://')]),
+  api_key_header: z.string().trim().min(1).max(60).regex(/^[A-Za-z0-9-]+$/, 'nama header hanya huruf, angka, dan tanda minus'),
+  tools_observation: bid,
+  obyek: bid,
+  obyek_detil_default: bid,
+  item_obyek_detil: z.record(z.string().regex(/^f?\d+$/), z.number().int().positive()), // f123 = butir form digital
+  quick_action_aa: bid,
+  quick_action_a: bid,
+  sumber_data: bid,
+  status: bid,
+  fallback_company_id: bid,
+  fallback_pic_id: bid,
+  fallback_pelapor_id: bid,
+  sites: z.record(z.string().max(10), BeatsSiteIn),
+});
+
+async function beatsCounts() {
+  const { rows } = await query('SELECT status, count(*)::int AS n FROM beats_hazard_reports GROUP BY status');
+  return Object.fromEntries(rows.map((x) => [x.status, x.n]));
+}
+
+r.get('/beats', async (_req, res) => {
+  res.json({
+    config: await getBeatsConfig(true),
+    active: beatsActive(await getBeatsConfig()),
+    api_key_set: !!beatsApiKey(),
+    dummy: BEATS_DUMMY,
+    sub_options: BEATS_SUB_OPTIONS,
+    counts: await beatsCounts(),
+  });
+});
+
+r.put('/beats', async (req, res) => {
+  const b = parse(BeatsIn, req.body);
+  if (b.enabled && !b.url) throw badRequest('Isi alamat API BEATS dulu sebelum menyalakan kiriman.');
+  const sites = (await query('SELECT code FROM sites')).rows.map((s) => s.code);
+  const unknown = Object.keys(b.sites).filter((c) => !sites.includes(c));
+  if (unknown.length) throw badRequest(`Site tidak dikenal: ${unknown.join(', ')}.`);
+  await saveBeatsConfig(b);
+  await audit(null, req.user, 'beats.update', 'settings', 'beats', { enabled: b.enabled, url: b.url });
+  res.json({ config: await getBeatsConfig(true), active: beatsActive(b) });
+});
+
+r.get('/beats/reports', async (req, res) => {
+  const status = ['pending', 'sent', 'failed', 'skipped'].includes(req.query.status) ? req.query.status : null;
+  // P2H Genset dan form digital dalam satu daftar: sumber, objek, tanggal, tingkat (berat = AA / STOP), butir, alamat isian
+  const { rows } = await query(
+    `SELECT r.id, r.status, r.attempts, r.last_error, r.hazard_ref, r.sent_at, r.created_at, r.next_try_at,
+            CASE WHEN r.answer_id IS NOT NULL THEN 'P2H Genset' ELSE ft.short_name END AS source,
+            COALESCE(f.unit_code, fr.subject_name) AS subject,
+            COALESCE(f.site_name, fr.site_name) AS site_name,
+            COALESCE(f.shift_date, fr.record_date) AS record_date,
+            COALESCE(f.shift, fr.shift) AS shift,
+            COALESCE(f.sup_name, fr.sup_name) AS sup_name,
+            CASE WHEN r.answer_id IS NOT NULL THEN a.danger_code = 'AA' ELSE fa.severity = 'stop' END AS severe,
+            CASE WHEN r.answer_id IS NOT NULL THEN a.danger_code ELSE CASE WHEN fa.severity = 'stop' THEN 'STOP' ELSE 'Perbaiki' END END AS level,
+            COALESCE(a.section_title, fa.section_title) AS section_title,
+            COALESCE(a.item_no::text, fa.item_label) AS item_no,
+            COALESCE(a.item_text, fa.item_text) AS item_text,
+            CASE WHEN r.answer_id IS NOT NULL THEN '/p2h/' || f.id ELSE '/f/' || ft.code || '/r/' || fr.id END AS path
+       FROM beats_hazard_reports r
+       LEFT JOIN p2h_forms f ON f.id = r.form_id
+       LEFT JOIN p2h_answers a ON a.id = r.answer_id
+       LEFT JOIN form_records fr ON fr.id = r.form_record_id
+       LEFT JOIN form_answers fa ON fa.id = r.form_answer_id
+       LEFT JOIN form_types ft ON ft.id = fr.form_type_id
+      WHERE ($1::text IS NULL OR r.status = $1)
+      ORDER BY r.id DESC LIMIT 100`,
+    [status],
+  );
+  res.json({ items: rows, counts: await beatsCounts() });
+});
+
+r.get('/beats/reports/:id/preview', async (req, res) => {
+  const h = await loadHazard(idParam(req), await getBeatsConfig(true));
+  if (!h) throw notFound('Laporan tidak ditemukan.');
+  // foto ditampilkan ringkas (ukuran saja); isi lengkapnya dikirim ke BEATS
+  const payload = { ...h.payload, ffr: h.payload.ffr.map((p) => ({ ...p, image: `<base64 JPEG, ${Math.round((p.image.length * 3) / 4 / 1024)} KB>` })) };
+  res.json({ payload, missing: h.missing, verified: h.verified });
+});
+
+r.post('/beats/reports/:id/send', async (req, res) => {
+  const id = idParam(req);
+  const out = await resendHazard(id);
+  await audit(null, req.user, 'beats.send', 'beats_hazard', id, { status: out.status });
   res.json(out);
 });
 

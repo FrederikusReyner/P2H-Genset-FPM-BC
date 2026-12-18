@@ -27,6 +27,11 @@ describe('Form digital serbaguna', () => {
   let today;
 
   async function api(method, url, { as = 'admin', body } = {}) {
+    // butir ukur di luar batas = temuan yang wajib foto: tes lama yang mengirim angka saja diberi satu foto
+    // (foto pada butir yang dalam batas diabaikan server). Butir cek tidak disentuh, supaya tes "tanpa foto ditolak" tetap berlaku.
+    if (body && Array.isArray(body.answers)) {
+      body = { ...body, answers: body.answers.map((a) => (a.values && a.photos === undefined && a.keep_photo_ids === undefined ? { ...a, photos: [PHOTO] } : a)) };
+    }
     const res = await fetch(base + url, {
       method,
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${tok[as]}` },
@@ -635,7 +640,7 @@ describe('Form digital serbaguna', () => {
     assert.equal(thermal.spec, 'TKTI 21 · SKF · 1 Set · Milik P&C');
     assert.deepEqual(thermal.attrs, { model: 'TKTI 21', brand: 'SKF', qty: 1, qty_unit: 'Set', note: 'Milik P&C' });
     assert.equal(thermal.good_label, 'Ya');
-    assert.equal(thermal.needs_photo, false);
+    assert.equal(thermal.needs_photo, true, 'temuan wajib foto (laporan hazard BEATS)');
     // alat lama tetap, tidak dobel (Current Clamp 337 sudah ada sejak awal)
     assert.equal(items.filter((i) => i.text === 'Current Clamp').length, 1);
     assert.equal(items.find((i) => i.text === 'Current Clamp').spec, '337 · FLUKE · 1 Unit');
@@ -679,8 +684,8 @@ describe('Form digital serbaguna', () => {
     const added = secs.find((s) => s.title === 'Alat uji tambahan');
     assert.equal(added.subject_id, esua.id);
     assert.deepEqual(added.items.map((i) => [i.label, i.text, i.spec, i.good_label, i.bad_label, i.needs_photo]), [
-      ['117', 'Digital Clamp Meter', '376 FC · FLUKE · 1 Unit', 'Ya', 'Tidak', false],
-      ['118', 'Kabel Roll 50 m', '2 Roll · Gudang B', 'Ya', 'Tidak', false],
+      ['117', 'Digital Clamp Meter', '376 FC · FLUKE · 1 Unit', 'Ya', 'Tidak', true],
+      ['118', 'Kabel Roll 50 m', '2 Roll · Gudang B', 'Ya', 'Tidak', true],
     ]);
     // tempel lagi ke bagian yang sama (lewat section_id)
     const again = await api('POST', '/api/forms/tools_monthly/items/bulk', { body: { section_id: added.id, items: [{ text: 'Senter Kepala', attrs: { qty: 1, qty_unit: 'Pcs' } }] } });

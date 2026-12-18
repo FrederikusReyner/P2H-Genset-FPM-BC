@@ -7,6 +7,7 @@ import { AppError, conflict, forbidden, notFound, unprocessable } from '../error
 import { CAN_FILL, CAN_FIX, CAN_SIGN, canUseForm, requireAuth, requireRole, scopeOf } from '../middleware/auth.js';
 import { MAX_PHOTOS_PER_ITEM, assertPngDataUrl, decodePhoto, idParam, parse } from '../middleware/validate.js';
 import { audit } from '../services/audit.js';
+import { queueHazardsForRecord } from '../services/beats.js';
 import { notifyFixed, notifyRecord, notifyShiftActivity, notifyVerified } from '../services/form-notify.js';
 import { getSettings } from '../services/settings.js';
 import { listGroups } from '../services/wa-gateway.js';
@@ -166,6 +167,16 @@ const RecordCreate = z.object({
   record_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   shift: z.number().int().min(0).max(2).default(0),
   filled_at: z.string().datetime().optional(),
+  // lokasi HP saat form diisi (koordinat laporan hazard BEATS); boleh kosong bila HP tidak memberi lokasi
+  gps: z
+    .object({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+      accuracy: z.number().min(0).max(100_000).nullable().optional(),
+      at: z.string().datetime().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   ...RecordBase,
 });
 const RecordUpdate = z.object(RecordBase);
@@ -232,8 +243,10 @@ async function prepareAnswers(db, type, subjectId, answersIn, existing = new Map
       const mine = existing.get(it.id) ?? new Set();
       keepIds = [...new Set(a.keep_photo_ids ?? [])].filter((id) => mine.has(id));
       files = (a.photos ?? []).map((p) => decodePhoto(p, `Foto butir "${name}"`));
-      if (it.kind === 'check' && it.needs_photo && keepIds.length + files.length < 1) {
-        throw new AppError(422, 'photo_required', `Butir "${name}" ditandai ${it.bad_label}: foto wajib dilampirkan.`, { item_id: it.id });
+      // foto wajib untuk butir cek yang tidak baik dan untuk setiap temuan (termasuk ukur di luar batas): BeHazard wajib foto
+      if ((it.kind === 'check' || isFinding) && it.needs_photo && keepIds.length + files.length < 1) {
+        const what = it.kind === 'check' ? `ditandai ${it.bad_label}` : 'di luar batas';
+        throw new AppError(422, 'photo_required', `Butir "${name}" ${what}: foto wajib dilampirkan.`, { item_id: it.id });
       }
       if (keepIds.length + files.length > MAX_PHOTOS_PER_ITEM) throw unprocessable(`Butir "${name}": maksimal ${MAX_PHOTOS_PER_ITEM} foto.`);
       newBytes += files.reduce((n, f) => n + f.buffer.length, 0);
@@ -586,12 +599,15 @@ r.post('/:code/records', requireRole(...CAN_FILL), async (req, res) => {
 
     const ins = await c.query(
       `INSERT INTO form_records (client_uuid, form_type_id, subject_id, site_id, record_date, shift, user_id, filler_name, filler_nrp,
-                                 subject_name, subject_detail, site_name, header, notes, signature_png, result, n_stop, n_fix, filled_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,$19)
+                                 subject_name, subject_detail, site_name, header, notes, signature_png, result, n_stop, n_fix, filled_at,
+                                 gps_lat, gps_lng, gps_accuracy, gps_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
        ON CONFLICT DO NOTHING RETURNING id`,
       [
         b.client_uuid ?? null, t.id, s.id, s.site_id, b.record_date, shift, req.user.id, me.name, me.nrp, s.name, s.detail, s.site_name,
         JSON.stringify(header), b.notes || null, sig, sum.result, sum.n_stop, sum.n_fix, filledAt,
+        b.gps?.lat ?? null, b.gps?.lng ?? null, b.gps?.accuracy ?? null,
+        b.gps?.at && !Number.isNaN(new Date(b.gps.at).getTime()) ? new Date(b.gps.at).toISOString() : null,
       ],
     );
     if (!ins.rowCount) {
@@ -733,7 +749,14 @@ r.post('/:code/records/:id/verify', requireRole(...CAN_SIGN), async (req, res) =
     await audit(c, req.user, 'form.verify', t.code, id);
   });
   void notifyVerified(t, id);
-  res.json({ ok: true });
+  // butir temuan dicatat untuk dikirim ke BEATS (Hazard). Kegagalan di sini tidak membatalkan verifikasi.
+  let beats = null;
+  try {
+    beats = await queueHazardsForRecord(id);
+  } catch (err) {
+    console.error('[beats] gagal mencatat temuan form:', err.message);
+  }
+  res.json({ ok: true, beats });
 });
 
 r.delete('/:code/records/:id/verify', requireRole('admin'), async (req, res) => {
@@ -1172,7 +1195,7 @@ r.post('/:code/items/bulk', requireRole('admin'), async (req, res) => {
       )
     ).rows[0];
     const tools = t.item_layout === 'tools';
-    const base = like ?? { severity: 'fix', good_label: tools ? 'Ya' : 'Baik', bad_label: tools ? 'Tidak' : 'Rusak', needs_photo: tools ? false : t.photo_required };
+    const base = like ?? { severity: 'fix', good_label: tools ? 'Ya' : 'Baik', bad_label: tools ? 'Tidak' : 'Rusak', needs_photo: true }; // temuan wajib foto (laporan hazard BEATS)
     const labels = (
       await c.query(
         'SELECT i.label FROM form_items i JOIN form_sections s ON s.id = i.section_id WHERE s.form_type_id = $1 AND s.subject_id IS NOT DISTINCT FROM $2',

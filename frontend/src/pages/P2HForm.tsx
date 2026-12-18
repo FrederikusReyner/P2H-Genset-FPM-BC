@@ -10,6 +10,7 @@ import { useAuth } from '../lib/auth';
 import { safeDel } from '../lib/cache';
 import { addDays, dayName, locationOf, modelOf, num, parseNum, segments, shiftLabel, shortDate, todayWita, unitTitle } from '../lib/format';
 import { useMeta, useOnline, useUnits } from '../lib/hooks';
+import { geoLabel, useGeolocation } from '../lib/geo';
 import { enqueue } from '../lib/outbox';
 import { UnitDocs } from '../components/UnitDocs';
 import { MAX_PHOTOS, clearDraftPhotos, compressImage } from '../lib/photos';
@@ -140,6 +141,9 @@ function P2HFormBody({
   const units = unitsQ.data?.items ?? [];
   const items = useMemo(() => allItems(meta.checklist), [meta.checklist]);
   const topRef = useRef<HTMLDivElement>(null);
+  // lokasi HP saat P2H diisi, untuk koordinat laporan hazard ke BEATS (hanya saat membuat P2H baru)
+  const geo = useGeolocation(mode === 'create');
+  const geoInfo = geoLabel(geo);
 
   // isi awal: dari P2H yang diubah, atau form KOSONG. Tidak ada draf lama yang dipulihkan (revisi 20 Okt 2026).
   const init = useMemo(
@@ -322,6 +326,7 @@ function P2HFormBody({
       payload.shift_date = st.date;
       payload.shift = st.shift;
       payload.filled_at = new Date().toISOString();
+      if (geo.kind === 'ok') payload.gps = geo.fix;
     }
     return payload;
   };
@@ -467,6 +472,11 @@ function P2HFormBody({
           <UnitPicker units={units} loading={unitsQ.isLoading} sites={meta.sites} selected={unit} onPick={(u) => set('unitId', u.id)} onClear={() => set('unitId', null)} siteId={user?.site_id ?? null} />
         )}
         {unit && <UnitDocs unit={unit} />}
+        {mode === 'create' && geoInfo.text && (
+          <p className={`small geo-note geo-note--${geoInfo.tone}`} role="status">
+            <Icon name="pin" size={14} /> {geoInfo.text}
+          </p>
+        )}
         {dup && (
           <div className="banner banner--warn">
             <Icon name="alert" size={18} />

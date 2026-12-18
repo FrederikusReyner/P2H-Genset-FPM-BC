@@ -133,7 +133,7 @@ export async function addToolsFromPdf(log = console.log, groups = TOOLS_PDF_2026
         const spec = toolSpec(it.attrs);
         await c.query(
           `INSERT INTO form_items (form_type_id, section_id, sort_order, label, text, spec, attrs, kind, severity, good_label, bad_label, needs_photo)
-           VALUES ($1,$2,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_items WHERE section_id = $2),$3,$4,$5,$6::jsonb,'check','fix','Ya','Tidak',false)`,
+           VALUES ($1,$2,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_items WHERE section_id = $2),$3,$4,$5,$6::jsonb,'check','fix','Ya','Tidak',true)`,
           [t.id, sid, String(no), it.text, spec, JSON.stringify(it.attrs)],
         );
         have.add(key(it.text, spec));

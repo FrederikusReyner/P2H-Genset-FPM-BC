@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { bootstrap } from './bootstrap.js';
 import { config } from './config.js';
 import { pool } from './db.js';
+import { startBeatsSender, stopBeatsSender } from './services/beats.js';
 import { initPush } from './services/push.js';
 import { startShiftSummary, stopShiftSummary } from './services/wa-report.js';
 import { initWhatsapp, stopWhatsapp } from './services/whatsapp.js';
@@ -25,6 +26,7 @@ async function prepare() {
       console.log('[server] database siap. Server menerima permintaan.');
       void initWhatsapp(); // sesi WhatsApp ada di database, jadi baru bisa disiapkan sekarang
       startShiftSummary(); // rekap ringkas semua site tiap akhir shift ke grup WhatsApp
+      startBeatsSender(); // kirim ulang temuan ke BEATS (Hazard) yang tertunda
       return;
     } catch (err) {
       console.error(`[server] database belum siap (percobaan ${i}/${max}): ${err.message}`);
@@ -40,6 +42,7 @@ function shutdown(sig) {
   console.log(`[server] ${sig}: berhenti…`);
   stopWhatsapp();
   stopShiftSummary();
+  stopBeatsSender();
   server.close(() => pool.end().finally(() => process.exit(0)));
   setTimeout(() => process.exit(0), 8000).unref();
 }

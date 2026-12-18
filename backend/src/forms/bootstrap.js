@@ -1,6 +1,12 @@
 import { query, tx } from '../db.js';
 import { FORM_SEED } from './seed.js';
 
+/**
+ * Laporan hazard BEATS wajib berfoto, jadi setiap butir temuan form digital wajib foto (lihat sql/025).
+ * Foto hanya diminta bila butir tidak baik / di luar batas; butir yang baik tidak perlu foto.
+ */
+const PHOTO_ON_FINDING = true;
+
 /** Masukkan butir-butir satu bagian. */
 async function insertItems(c, typeId, sectionId, items, photoDefault) {
   let order = 0;
@@ -13,7 +19,7 @@ async function insertItems(c, typeId, sectionId, items, photoDefault) {
       [
         typeId, sectionId, order, it.label ?? null, it.text, it.spec ?? null, it.kind ?? 'check', it.severity ?? 'fix',
         it.good ?? 'Baik', it.bad ?? 'Rusak', it.input_type ?? 'text', JSON.stringify(it.fields ?? []), it.unit ?? null,
-        it.min_value ?? null, it.max_value ?? null, it.required ?? true, it.needs_photo ?? photoDefault, it.attrs ? JSON.stringify(it.attrs) : null,
+        it.min_value ?? null, it.max_value ?? null, it.required ?? true, PHOTO_ON_FINDING || (it.needs_photo ?? photoDefault), it.attrs ? JSON.stringify(it.attrs) : null,
       ],
     );
   }
@@ -83,7 +89,7 @@ export async function seedForms(log = console.log, list = FORM_SEED) {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
           [
             t.code, t.name, t.short_name, t.description ?? null, t.icon ?? 'list', t.period ?? 'none', t.subject_label ?? 'Unit',
-            JSON.stringify(t.header_fields ?? []), t.fix_hours ?? 24, t.photo_required ?? true, t.filler_label ?? 'Pelaksana',
+            JSON.stringify(t.header_fields ?? []), t.fix_hours ?? 24, PHOTO_ON_FINDING || (t.photo_required ?? true), t.filler_label ?? 'Pelaksana',
             t.verifier_label ?? 'Pengawas', t.doc_no ?? null, t.sort_order ?? 0, t.item_layout ?? 'default',
             // bawaan: setiap isian dikabarkan ke WhatsApp, kecuali form per shift / harian (hanya temuan)
             t.wa_all ?? !['shift', 'day'].includes(t.period ?? 'none'),

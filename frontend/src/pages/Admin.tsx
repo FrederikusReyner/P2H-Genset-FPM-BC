@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BeatsCard } from '../components/BeatsCard';
 import { Icon } from '../components/Icon';
 import { Confirm, DangerCode, Empty, ErrorBox, Field, PageHead, SectionTitle, Segmented, Sheet, Spinner } from '../components/ui';
 import { ApiError, api } from '../lib/api';
@@ -192,7 +193,10 @@ function UserSheet({
   const formTypes = useFormTypes();
   const allForms = [{ code: GENSET_CODE, name: 'P2H Genset' }, ...(formTypes.data?.items ?? []).map((t) => ({ code: t.code, name: t.short_name }))];
   const [access, setAccess] = useState<string[] | null>(null); // null = semua form
-  const [f, setF] = useState({ nrp: '', name: '', company: '', role: 'teknisi' as Role, site_id: '' as string | number, job_title: '', phone: '', password: '', is_active: true });
+  const [f, setF] = useState({
+    nrp: '', name: '', company: '', role: 'teknisi' as Role, site_id: '' as string | number, job_title: '', phone: '', password: '', is_active: true,
+    beats_emp: '', beats_co: '',
+  });
   const [loaded, setLoaded] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -202,8 +206,13 @@ function UserSheet({
     setLoaded(target);
     setErr(null);
     setAccess(target && target !== 'new' ? target.form_access ?? null : null);
-    if (target === 'new') setF({ nrp: '', name: '', company: '', role: 'teknisi', site_id: sites[0]?.id ?? '', job_title: '', phone: '', password: '', is_active: true });
-    else if (target) setF({ nrp: target.nrp, name: target.name, company: target.company ?? '', role: target.role, site_id: target.site_id ?? '', job_title: target.job_title ?? '', phone: target.phone ?? '', password: '', is_active: target.is_active });
+    if (target === 'new') setF({ nrp: '', name: '', company: '', role: 'teknisi', site_id: sites[0]?.id ?? '', job_title: '', phone: '', password: '', is_active: true, beats_emp: '', beats_co: '' });
+    else if (target)
+      setF({
+        nrp: target.nrp, name: target.name, company: target.company ?? '', role: target.role, site_id: target.site_id ?? '', job_title: target.job_title ?? '',
+        phone: target.phone ?? '', password: '', is_active: target.is_active,
+        beats_emp: target.beats_employee_id != null ? String(target.beats_employee_id) : '', beats_co: target.beats_company_id != null ? String(target.beats_company_id) : '',
+      });
   }
   const up = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
   const isNew = target === 'new';
@@ -218,6 +227,13 @@ function UserSheet({
         setBusy(false);
         return;
       }
+      const beatsId = (s: string) => (s.trim() === '' ? null : Number(s.trim()));
+      const ids = { beats_employee_id: beatsId(f.beats_emp), beats_company_id: beatsId(f.beats_co) };
+      if (Object.values(ids).some((v) => v !== null && (!Number.isInteger(v) || v <= 0))) {
+        setErr('ID BEATS harus berupa angka bulat positif, atau dikosongkan.');
+        setBusy(false);
+        return;
+      }
       const common = {
         name: f.name.trim(),
         role: f.role,
@@ -226,6 +242,7 @@ function UserSheet({
         job_title: f.job_title.trim() || null,
         phone: f.phone.trim() || null,
         form_access: f.role === 'admin' ? null : access,
+        ...ids,
       };
       if (access && access.length === 0 && f.role !== 'admin') {
         setErr('Pilih minimal satu form, atau pilih Semua form.');
@@ -328,6 +345,12 @@ function UserSheet({
             </Field>
             <Field label="No. HP" htmlFor="x-hp">
               <input id="x-hp" className="input" inputMode="tel" value={f.phone} onChange={(e) => up('phone', e.target.value)} />
+            </Field>
+            <Field label="ID karyawan di BEATS" htmlFor="x-beats-emp" hint="Bukan No SID. Untuk laporan hazard: PIC (teknisi) / pelapor (pengawas). Kosong = ID cadangan di Pengaturan.">
+              <input id="x-beats-emp" className="input mono" inputMode="numeric" value={f.beats_emp} onChange={(e) => up('beats_emp', e.target.value)} placeholder="mis. 80268" />
+            </Field>
+            <Field label="ID perusahaan di BEATS" htmlFor="x-beats-co" hint="Perusahaan teknisi (PIC) di laporan hazard. Kosong = ID cadangan.">
+              <input id="x-beats-co" className="input mono" inputMode="numeric" value={f.beats_co} onChange={(e) => up('beats_co', e.target.value)} placeholder="mis. 5194" />
             </Field>
           </div>
           {f.role !== 'admin' && (
@@ -942,6 +965,8 @@ export function SettingsPage() {
       )}
 
       <WhatsappCard />
+
+      <BeatsCard />
 
       <section className="card">
         <SectionTitle hint="Siapa mengubah apa (60 terakhir)">Catatan aktivitas</SectionTitle>
