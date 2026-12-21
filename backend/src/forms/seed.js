@@ -2,8 +2,8 @@
  * Isi awal form digital, disalin dari form kertas:
  *  - Master ESUA tools Monthly (Inspeksi Peralatan)
  *  - Form pengukuran ampere terbaru 2026 (Pengukuran Arus Motor)
- *  - Form Pengecekan Safety Device (mingguan, per conveyor)
- *  - Form Pengujian Metal Catcher
+ *  - Form Pengecekan Safety Device (mingguan, per area: tiap conveyor satu bagian; Gurimbang dari ELSMART)
+ *  - Form Pengujian Metal Catcher / Metal Detector Suaran (F-FPM-01.01 / 01.02, 18 Des 2026)
  *  - 2026 Pengukuran Grounding Penyalur Petir, Form Pemeriksaan Jembatan Timbang,
  *    FORM Pengecekan Trafo (bulanan + butir tahunan)
  *  - Form Checklist Pemeriksaan Oil Trap (Power House), Form Pemeriksaan Panel (MCC),
@@ -269,18 +269,131 @@ const AMPERE = {
   ],
 };
 
-/* ---------- Safety device mingguan (per conveyor) ---------- */
-const sd = (list) => [
-  { title: 'Safety device', items: list.map((t, i) => ({ label: String(i + 1), text: t, kind: 'check', severity: 'fix', good: 'Fungsi', bad: 'Tidak' })) },
+/* ---------- Safety device mingguan (per area, tiap conveyor satu bagian) ---------- */
+/** satu bagian = satu conveyor / peralatan; butir dari form kertas. spec = DI PLC / tipe sensor bila tertulis */
+const sdSec = (title, list, o = {}) => ({
+  title,
+  items: list.map((t, i) => {
+    const [text, spec] = Array.isArray(t) ? t : [t, null];
+    return { label: String(i + 1), text, spec, kind: 'check', severity: 'fix', good: o.good ?? 'Fungsi', bad: o.bad ?? 'Tidak' };
+  }),
+});
+const gmo = (title, list) => sdSec(title, list, { good: 'Baik', bad: 'Rusak' });
+
+/* Suaran: daftar butir per conveyor dari form kertas */
+const SRN_CV = {
+  'CV-11': ['Tilt Switch / Level Switch / Blockage Switch', 'Miss Alligment Switch Kiri', 'Miss Alligment Switch Kanan', 'Emergency Switch Bawah sebelah kanan', 'Emergency Switch Atas sebelah kiri', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device', 'Belt Rip Tail Pulley', 'Belt Rip Head Pulley'],
+  'CV-12': ['Tilt Switch / Level Switch / Blockage Switch', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Sebelah Kiri Tengah', 'Emergency Switch Sebelah Kanan Tengah', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device', 'Belt Rip Tail Pulley (2 pcs)', 'Belt Rip Contaminan (1 pcs)'],
+  'CV-13': ['Tilt Switch Blockage Switch Chute', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kanan Bag. Depan', 'Belt Rip Chute dan BP 4', 'Tilt Switch Blockage Switch BP4', 'Tilt Switch Blockage Switch BP3', 'Emergency Switch Bag. BP 3 dan BP 2', 'Tilt Switch Blockage Switch BP2', 'Belt Rip BP 2 dan BP1', 'Tilt Switch Blockage Switch BP1', 'Emergency Switch Bag. Kiri BP 1', 'Emergency Switch Bag. Kanan BP 1', 'Miss Alligment Switch Kanan dekat Chute 12', 'Miss Alligment Switch Kiri dekat Chute 12', 'Belt Rip di bawah Chute CV-12 (3 pcs)', 'Belt Rip Tail Pulley', 'Emergency Switch Chute CV-12', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device'],
+  'CV-19': ['Tilt Switch / Level Switch / Blockage Switch', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Bag. Kiri', 'Emergency Switch Bag. Kanan', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device', 'Belt Rip Tail Pulley', 'Belt Rip Head Pulley', 'Belt Rip di bawah Chute CV-12'],
+  'CV-14': ['Block Chute', 'Proximity Block Chute', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Bag. Kiri', 'Emergency Switch Bag. Kanan', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device'],
+  'CV-15': ['Block Chute', 'Proximity Block Chute', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Bag. Kiri', 'Emergency Switch Bag. Kanan', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device'],
+  'CV-18': [
+          'Tilt Switch / Level Switch / Blockage Switch',
+          'Miss Alligment Switch Kiri Bag. Tengah (return)',
+          'Miss Alligment Switch Kanan Bag. Tengah (return)',
+          'Miss Alligment Switch Kiri Bag. Tengah',
+          'Miss Alligment Switch Kanan Bag. Tengah',
+          'Miss Alligment Switch Kiri Bag. Belakang (tail)',
+          'Miss Alligment Switch Kanan Bag. Belakang (tail)',
+          ...Array.from({ length: 13 }, (_, i) => `Emergency Switch no ${i + 1}${i === 0 || i === 12 ? ' (sebelah kanan)' : ''}`),
+          'Rotation Detector',
+          'Kondisi Kabel Kontrol Unit',
+          'Kondisi Kabel Power Unit',
+          'Kondisi Junction Box Safety Device',
+          'Belt Rip Kucuran CV-15 (2 unit)',
+          'Belt Rip Tail Pulley (7 unit)',
+          'Belt Rip Head Pulley',
+          'Belt Rip Bend Pulley',
+        ],
+  'CV-10': [
+          'Miss Alligment Switch Kiri (River side C)', 'Miss Alligment Switch Kanan (River side C)',
+          'Miss Alligment Switch Kiri (River side B)', 'Miss Alligment Switch Kanan (River side B)',
+          'Miss Alligment Switch Kiri (Land side D)', 'Miss Alligment Switch Kanan (Land side D)',
+          'Miss Alligment Switch Kiri (Land side C)', 'Miss Alligment Switch Kanan (Land side C)',
+          'Miss Alligment Switch Kiri (Land side B)', 'Miss Alligment Switch Kanan (Land side B)',
+          'Miss Alligment Switch Kiri (Land side A)', 'Miss Alligment Switch Kanan (Land side A)',
+          'Emergency Switch Kiri (River side A)', 'Emergency Switch Kanan (River side A)', 'Emergency Switch Kiri (River side B)',
+          'Emergency Switch Kiri (Land side C)', 'Emergency Switch Kiri (Land side B)', 'Emergency Switch Kiri (Land side A)',
+          'Rotation Detector', 'Belt Rip Bend Pulley', 'Belt Rip dekat Sampler', 'Belt Rip (sensor kontaminan)', 'Belt Rip Chute CV-18', 'Belt Rip Tail Pulley',
+          'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device',
+        ],
+};
+/** CV-46 s.d. CV-50 belum ada form kertasnya: daftar standar, sesuaikan di Kelola */
+const SRN_STD = [
+  'Tilt Switch / Level Switch / Blockage Switch',
+  'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang',
+  'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang',
+  'Emergency Switch Bag. Kiri', 'Emergency Switch Bag. Kanan',
+  'Rotation Detector', 'Belt Rip Tail Pulley', 'Belt Rip Head Pulley',
+  'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device',
 ];
+const srnArea = (name, cvs, note) => ({
+  site: 'SRN', name, detail: [cvs.join(', '), note].filter(Boolean).join(' · '),
+  sections: cvs.map((cv) => sdSec(cv, SRN_CV[cv] ?? SRN_STD)),
+});
+
+/* Gurimbang: form ELSMART "Electrical Safety Devices Check List" (Des 2026) */
+const BC4 = (extra = []) => [
+  ['Rotation Detector', 'XSA-V12373'], ['Misalignment Switch', 'XCR-T115'], ['Blockage Detector', 'HX235'], ['Pull Cord Switch', 'T3Z 068 - 22yrG - 1172'], ...extra,
+];
+/** conveyor panjang Gurimbang: [speed, misalignment x4, misalignment return x2, belt rip..., tilt, pull wire..., counter weight] */
+const longCv = (d) => [
+  ['Speed Sensor', d.speed],
+  ...[1, 2, 3, 4].map((n) => [`Misalignment Switch ${n}`, d.mis ? d.mis[n - 1] : d.misAll]),
+  ...[1, 2].map((n) => [`Misalignment Switch Return ${n}`, d.misAll]),
+  ...Array.from({ length: d.rip }, (_, i) => [`Belt Rip ${i + 1}`, d.ripDi]),
+  ['Tilt Switch', d.tilt],
+  ...(d.pull === 1 ? [['Emergency Pull Wire', d.pullDi]] : Array.from({ length: d.pull }, (_, i) => [`Emergency Pull Wire ${i + 1}`, d.pullDi])),
+  ...(d.cw ? [['Limit Switch Counter Weight', d.cw]] : []),
+];
+const SAFETY_GMO = [
+  { site: 'GMO', name: 'BLC', detail: 'Barge Loading Conveyor', sections: [gmo('Belt Conveyor CV66', BC4())] },
+  {
+    site: 'GMO', name: 'Crusher 14', detail: 'Belt Feeder, CV64, CV65',
+    sections: [gmo('Belt Feeder', BC4()), gmo('Transfer Conveyor CV64', BC4()), gmo('Radial Conveyor CV65', BC4([['Tilt Switch', null]]))],
+  },
+  {
+    site: 'GMO', name: 'Crusher 02', detail: 'CPP GMO',
+    sections: [
+      gmo('Chain Feeder', [['Rotation Detector', 'DI 02 / CH3'], ['Belt Rip Feeder', 'DI 02 / CH2'], ['Limit Switch Material Overload', 'DI 04 / CH15']]),
+      gmo('Primary Crusher', [['Rotation Detector (Fix)', 'DI 02 / CH12'], ['Rotation Detector (Loose)', 'DI 02 / CH13'], ['Limit Switch 1 (Benda Keras)', 'DI 03 / CH14'], ['Limit Switch 2 (Benda Keras)', 'DI 03 / CH14']]),
+      gmo('Secondary Crusher', [['Rotation Detector (Fix)', 'DI 02 / CH14'], ['Rotation Detector (Loose)', 'DI 02 / CH15'], ['Limit Switch 1 (Benda Keras)', 'DI 03 / CH15'], ['Limit Switch 2 (Benda Keras)', 'DI 03 / CH15']]),
+      gmo('Transfer Conveyor 1', longCv({ speed: 'DI 03 / CH15', misAll: 'DI 03 / CH2', rip: 4, ripDi: 'DI 03 / CH4', tilt: 'DI 03 / CH3', pull: 1, pullDi: 'DI 03 / CH1' })),
+      // DI misalignment 1 & 2 tertutup di cetakan, dikosongkan
+      gmo('Radial Conveyor', longCv({ speed: 'DI 04 / CH5', misAll: 'DI 04 / CH2', mis: [null, null, 'DI 04 / CH2', 'DI 04 / CH2'], rip: 3, ripDi: 'DI 04 / CH4', tilt: 'DI 04 / CH3', pull: 1, pullDi: 'DI 04 / CH1', cw: 'DI 04 / CH14' })),
+      gmo('Radial Drive', [['Limit Switch Kanan', 'DI 06 / CH9'], ['Limit Switch Kiri', 'DI 06 / CH10']]),
+    ],
+  },
+  {
+    site: 'GMO', name: 'OLC', detail: 'Overland Conveyor',
+    sections: [
+      gmo('Loading Conveyor', longCv({ speed: 'DI 01 / CH14', misAll: 'DI 01 / CH11', rip: 3, ripDi: 'DI 01 / CH13', tilt: 'DI 01 / CH12', pull: 1, pullDi: 'DI 01 / CH10', cw: 'DI 01 / CH17' })),
+      gmo('Overland Conveyor', longCv({ speed: 'DI 02 / CH1', misAll: 'DI 01 / CH30', rip: 4, ripDi: 'DI 02 / CH0', tilt: 'DI 01 / CH31', pull: 2, pullDi: 'DI 01 / CH29', cw: 'DI 02 / CH4' })),
+      // DI speed sensor tertutup di cetakan, dikosongkan
+      gmo('Transfer Conveyor 2', longCv({ speed: null, misAll: 'DI 02 / CH17', rip: 3, ripDi: 'DI 02 / CH19', tilt: 'DI 02 / CH18', pull: 2, pullDi: 'DI 02 / CH16', cw: 'DI 02 / CH23' })),
+      gmo('Reclaim Conveyor', longCv({ speed: 'DI 03 / CH6', misAll: 'DI 03 / CH3', rip: 4, ripDi: 'DI 03 / CH5', tilt: 'DI 03 / CH4', pull: 3, pullDi: 'DI 03 / CH2', cw: 'DI 03 / CH9' })),
+    ],
+  },
+];
+/** Objek Safety Device: Suaran per area (Inloading / Outloading / BLC), Gurimbang per area. Dipakai juga untuk database lama. */
+export const SAFETY_AREAS_2026_12 = [
+  srnArea('Inloading 1', ['CV-11', 'CV-12', 'CV-13']),
+  srnArea('Outloading 1', ['CV-14', 'CV-15', 'CV-19']),
+  srnArea('Inloading 3', ['CV-46', 'CV-47', 'CV-48']),
+  srnArea('BLC', ['CV-18', 'CV-10'], 'batas di dekat ruang elektrik'),
+  srnArea('Outloading 3', ['CV-49', 'CV-50']),
+  ...SAFETY_GMO,
+];
+
 const SAFETY = {
   code: 'safety_device',
   name: 'Pengecekan Mingguan Electric Safety Device',
   short_name: 'Safety Device',
-  description: 'Pengecekan mingguan fungsi safety device tiap conveyor.',
+  description: 'Pengecekan mingguan fungsi safety device per area; tiap conveyor satu bagian.',
   icon: 'shield',
   period: 'week',
-  subject_label: 'Conveyor',
+  subject_label: 'Area',
   fix_hours: 24,
   photo_required: true,
   filler_label: 'Electrician',
@@ -289,104 +402,48 @@ const SAFETY = {
   sort_order: 4,
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [],
-  subjects: [
-    {
-      site: 'SRN', name: 'CV-11', detail: 'Inloading',
-      sections: sd(['Tilt Switch / Level Switch / Blockage Switch', 'Miss Alligment Switch Kiri', 'Miss Alligment Switch Kanan', 'Emergency Switch Bawah sebelah kanan', 'Emergency Switch Atas sebelah kiri', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device', 'Belt Rip Tail Pulley', 'Belt Rip Head Pulley']),
-    },
-    {
-      site: 'SRN', name: 'CV-12', detail: 'Inloading',
-      sections: sd(['Tilt Switch / Level Switch / Blockage Switch', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Sebelah Kiri Tengah', 'Emergency Switch Sebelah Kanan Tengah', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device', 'Belt Rip Tail Pulley (2 pcs)', 'Belt Rip Contaminan (1 pcs)']),
-    },
-    {
-      site: 'SRN', name: 'CV-13', detail: 'Inloading',
-      sections: sd(['Tilt Switch Blockage Switch Chute', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kanan Bag. Depan', 'Belt Rip Chute dan BP 4', 'Tilt Switch Blockage Switch BP4', 'Tilt Switch Blockage Switch BP3', 'Emergency Switch Bag. BP 3 dan BP 2', 'Tilt Switch Blockage Switch BP2', 'Belt Rip BP 2 dan BP1', 'Tilt Switch Blockage Switch BP1', 'Emergency Switch Bag. Kiri BP 1', 'Emergency Switch Bag. Kanan BP 1', 'Miss Alligment Switch Kanan dekat Chute 12', 'Miss Alligment Switch Kiri dekat Chute 12', 'Belt Rip di bawah Chute CV-12 (3 pcs)', 'Belt Rip Tail Pulley', 'Emergency Switch Chute CV-12', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device']),
-    },
-    {
-      site: 'SRN', name: 'CV-19', detail: 'Outloading',
-      sections: sd(['Tilt Switch / Level Switch / Blockage Switch', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Bag. Kiri', 'Emergency Switch Bag. Kanan', 'Rotation Detector', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device', 'Belt Rip Tail Pulley', 'Belt Rip Head Pulley', 'Belt Rip di bawah Chute CV-12']),
-    },
-    {
-      site: 'SRN', name: 'CV-14', detail: 'Outloading',
-      sections: sd(['Block Chute', 'Proximity Block Chute', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Bag. Kiri', 'Emergency Switch Bag. Kanan', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device']),
-    },
-    {
-      site: 'SRN', name: 'CV-15', detail: 'Outloading',
-      sections: sd(['Block Chute', 'Proximity Block Chute', 'Miss Alligment Switch Kiri Bag. Depan', 'Miss Alligment Switch Kiri Bag. Belakang', 'Miss Alligment Switch Kanan Bag. Depan', 'Miss Alligment Switch Kanan Bag. Belakang', 'Emergency Switch Bag. Kiri', 'Emergency Switch Bag. Kanan', 'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device']),
-    },
-    {
-      site: 'SRN', name: 'CV-18', detail: 'Outloading',
-      sections: sd([
-        'Tilt Switch / Level Switch / Blockage Switch',
-        'Miss Alligment Switch Kiri Bag. Tengah (return)',
-        'Miss Alligment Switch Kanan Bag. Tengah (return)',
-        'Miss Alligment Switch Kiri Bag. Tengah',
-        'Miss Alligment Switch Kanan Bag. Tengah',
-        'Miss Alligment Switch Kiri Bag. Belakang (tail)',
-        'Miss Alligment Switch Kanan Bag. Belakang (tail)',
-        ...Array.from({ length: 13 }, (_, i) => `Emergency Switch no ${i + 1}${i === 0 || i === 12 ? ' (sebelah kanan)' : ''}`),
-        'Rotation Detector',
-        'Kondisi Kabel Kontrol Unit',
-        'Kondisi Kabel Power Unit',
-        'Kondisi Junction Box Safety Device',
-        'Belt Rip Kucuran CV-15 (2 unit)',
-        'Belt Rip Tail Pulley (7 unit)',
-        'Belt Rip Head Pulley',
-        'Belt Rip Bend Pulley',
-      ]),
-    },
-    {
-      site: 'SRN', name: 'CV-10', detail: 'Outloading',
-      sections: sd([
-        'Miss Alligment Switch Kiri (River side C)', 'Miss Alligment Switch Kanan (River side C)',
-        'Miss Alligment Switch Kiri (River side B)', 'Miss Alligment Switch Kanan (River side B)',
-        'Miss Alligment Switch Kiri (Land side D)', 'Miss Alligment Switch Kanan (Land side D)',
-        'Miss Alligment Switch Kiri (Land side C)', 'Miss Alligment Switch Kanan (Land side C)',
-        'Miss Alligment Switch Kiri (Land side B)', 'Miss Alligment Switch Kanan (Land side B)',
-        'Miss Alligment Switch Kiri (Land side A)', 'Miss Alligment Switch Kanan (Land side A)',
-        'Emergency Switch Kiri (River side A)', 'Emergency Switch Kanan (River side A)', 'Emergency Switch Kiri (River side B)',
-        'Emergency Switch Kiri (Land side C)', 'Emergency Switch Kiri (Land side B)', 'Emergency Switch Kiri (Land side A)',
-        'Rotation Detector', 'Belt Rip Bend Pulley', 'Belt Rip dekat Sampler', 'Belt Rip (sensor kontaminan)', 'Belt Rip Chute CV-18', 'Belt Rip Tail Pulley',
-        'Kondisi Kabel Kontrol Unit', 'Kondisi Kabel Power Unit', 'Kondisi Junction Box Safety Device',
-      ]),
-    },
-  ],
+  subjects: SAFETY_AREAS_2026_12,
 };
 
-/* ---------- Pengujian metal catcher ---------- */
+/* ---------- Pengujian metal catcher / metal detector (form kertas Suaran F-FPM-01.01 & 01.02) ---------- */
+/** 4 metal tester di form kertas; OK = tertarik (metal catcher) / terdeteksi (metal detector). Dipakai juga oleh sql/027. */
+export const METAL_TESTERS = ['Besi Plate 3 x 100 x 100 mm', 'Besi Plate 3 x 100 x 200 mm', 'Besi Siku 5 x 80 mm', 'Besi Siku 3 x 200 mm'];
+const MC = 'Metal catcher';
+/** Unit Suaran dari form 18 Des 2026 */
+export const METAL_SRN_2026_12 = [
+  { site: 'SRN', name: 'CV-12', detail: 'Metal detector · sensitivitas 1,1' },
+  { site: 'SRN', name: 'CV-14', detail: MC },
+  { site: 'SRN', name: 'CV-15', detail: MC },
+  { site: 'SRN', name: 'CV-47', detail: MC },
+  { site: 'SRN', name: 'CV-49', detail: MC },
+];
 const METAL = {
   code: 'metal_catcher',
-  name: 'Pengujian Metal Catcher',
+  name: 'Pengujian Metal Catcher / Metal Detector',
   short_name: 'Metal Catcher',
-  description: 'Uji fungsi metal catcher dengan plat besi berbagai ukuran.',
+  description: 'Uji fungsi metal catcher (tester ditarik) dan metal detector (tester terdeteksi) dengan besi plate / siku.',
   icon: 'magnet',
   period: 'week',
   subject_label: 'Unit',
   fix_hours: 24,
   photo_required: false,
   filler_label: 'Electrician / Operator CPP',
-  verifier_label: 'Supervisor FPM / CPP',
+  verifier_label: 'Electric / CPP Sub Section Head',
+  doc_no: 'F-FPM-01.02',
   sort_order: 5,
   header_fields: [
-    { key: 'merk_type', label: 'Merk / type', type: 'text' },
+    { key: 'type_test', label: 'Type test', type: 'select', options: ['Bermuatan', 'Tidak bermuatan'] },
+    { key: 'sensitivitas', label: 'Sensitivitas (metal detector)', type: 'text' },
     { key: 'operator_cpp', label: 'Operator CPP', type: 'text' },
   ],
   sections: [
     {
-      title: 'Metal yang dites',
-      note: 'Hasil "Tidak" = plat tidak tertarik oleh metal catcher.',
-      items: ['30 mm x 30 mm', '50 mm x 50 mm', '60 mm x 60 mm', '80 mm x 80 mm', '40 mm x 100 mm'].map((s, i) => ({
-        label: String(i + 1),
-        text: `Plate 3 mm x ${s}`,
-        kind: 'check',
-        severity: 'fix',
-        good: 'Ketarik',
-        bad: 'Tidak',
-        needs_photo: false,
-      })),
+      title: 'Metal tester',
+      note: 'OK = metal tester ditarik (metal catcher) / terdeteksi (metal detector). NO = tidak ditarik / tidak terdeteksi.',
+      items: METAL_TESTERS.map((t, i) => ({ label: String(i + 1), text: t, kind: 'check', severity: 'fix', good: 'OK', bad: 'NO', needs_photo: false })),
     },
   ],
-  subjects: [],
+  subjects: METAL_SRN_2026_12,
 };
 
 /* ---------- Pengukuran pentanahan (grounding) penyalur petir ---------- */

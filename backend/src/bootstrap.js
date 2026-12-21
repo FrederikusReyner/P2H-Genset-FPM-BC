@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { query, tx } from './db.js';
 import { addSubjectsOnce, seedForms } from './forms/bootstrap.js';
-import { AMPERE_SITES_2026_12, MOTOR_TERMINAL_2026_12, PANEL_BMO, TRAFO_JALUR_2026_12 } from './forms/seed.js';
+import { AMPERE_SITES_2026_12, MOTOR_TERMINAL_2026_12, METAL_SRN_2026_12, PANEL_BMO, SAFETY_AREAS_2026_12, TRAFO_JALUR_2026_12 } from './forms/seed.js';
 import { addToolsFromPdf } from './forms/tools.js';
 import { upgradeWeighbridgeLoadCells } from './forms/weighbridge.js';
 import { migrate } from './migrate.js';
@@ -251,6 +251,10 @@ export async function bootstrap(log = console.log) {
   // motor Lati, Binungan, Sambarata, Gurimbang dari dokumen yang sama: form arus motor (per site) & terminal motor (per motor)
   await addSubjectsOnce('_upgrade_ampere_jalur_2026_12', 'ampere', AMPERE_SITES_2026_12, log);
   await addSubjectsOnce('_upgrade_motor_terminal_jalur_2026_12', 'motor_terminal', MOTOR_TERMINAL_2026_12, log);
+  // safety device per area (Suaran Inloading/Outloading/BLC, Gurimbang BLC/Crusher/OLC); objek lama per conveyor diurus sql/026
+  await addSubjectsOnce('_upgrade_safety_area_2026_12', 'safety_device', SAFETY_AREAS_2026_12, log);
+  // metal catcher / detector Suaran (CV-12, 14, 15, 47, 49); butir 4 metal tester diurus sql/027
+  await addSubjectsOnce('_upgrade_metal_srn_2026_12', 'metal_catcher', METAL_SRN_2026_12, log);
   // jembatan timbang Suaran: 14 load cell + pengecekan modul SSC tiap load cell (database yang form-nya sudah dimuat)
   await upgradeWeighbridgeLoadCells(log);
   await seedAdmin(log);

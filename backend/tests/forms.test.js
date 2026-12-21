@@ -110,21 +110,91 @@ describe('Form digital serbaguna', () => {
     );
     const by = Object.fromEntries(r.json.items.map((t) => [t.code, t]));
     assert.equal(by.tools_monthly.subjects, 1);
-    assert.equal(by.safety_device.subjects, 8);
+    assert.equal(by.safety_device.subjects, 9); // 5 area Suaran + 4 area Gurimbang
     assert.equal(by.safety_device.period_label, 'Minggu ini');
     // teknisi site lain tidak melihat objek Suaran
     const r2 = await api('GET', '/api/forms', { as: 'tek2' });
     assert.equal(r2.json.items.find((t) => t.code === 'safety_device').subjects, 0);
   });
 
-  test('isi awal sesuai form kertas: butir per conveyor, 72 + 43 tools, 40 motor, P2H LV', async () => {
+  test('isi awal sesuai form kertas: safety device per area, 72 + 43 tools, 40 motor, P2H LV', async () => {
     const sd = await api('GET', '/api/forms/safety_device', { as: 'tek' });
+    assert.equal(sd.json.type.subject_label, 'Area');
     const names = sd.json.subjects.map((s) => s.name);
-    assert.deepEqual(names.sort(), ['CV-10', 'CV-11', 'CV-12', 'CV-13', 'CV-14', 'CV-15', 'CV-18', 'CV-19']);
+    assert.deepEqual(names, ['Inloading 1', 'Outloading 1', 'Inloading 3', 'BLC', 'Outloading 3']);
     const counts = Object.fromEntries(sd.json.subjects.map((s) => [s.name, s.own_items]));
-    assert.equal(counts['CV-11'], 11);
-    assert.equal(counts['CV-18'], 28);
-    assert.equal(counts['CV-10'], 27);
+    assert.equal(counts['Inloading 1'], 11 + 13 + 21);
+    assert.equal(counts.BLC, 28 + 27);
+    // tiap conveyor satu bagian, butir lama per conveyor tetap
+    const secs = async (id, as = 'tek') => (await api('GET', `/api/forms/safety_device/checklist?subject_id=${id}`, { as })).json.sections;
+    const blc = await secs(sd.json.subjects.find((s) => s.name === 'BLC').id);
+    assert.deepEqual(blc.map((x) => [x.title, x.items.length]), [['CV-18', 28], ['CV-10', 27]]);
+    const in3 = await secs(sd.json.subjects.find((s) => s.name === 'Inloading 3').id);
+    assert.deepEqual(in3.map((x) => x.title), ['CV-46', 'CV-47', 'CV-48']);
+    assert.deepEqual((await secs(sd.json.subjects.find((s) => s.name === 'Outloading 3').id)).map((x) => x.title), ['CV-49', 'CV-50']);
+    // Gurimbang dari form ELSMART: bagian per peralatan, DI PLC / tipe sensor sebagai spesifikasi, Baik / Rusak
+    const gmoSd = (await api('GET', '/api/forms/safety_device')).json.subjects.filter((s) => s.site_id === site.GMO);
+    assert.deepEqual(gmoSd.map((s) => [s.name, s.own_items]), [['BLC', 4], ['Crusher 14', 13], ['Crusher 02', 39], ['OLC', 58]]);
+    const olc = await secs(gmoSd.find((s) => s.name === 'OLC').id, 'admin');
+    assert.deepEqual(olc.map((x) => [x.title, x.items.length]), [['Loading Conveyor', 13], ['Overland Conveyor', 15], ['Transfer Conveyor 2', 14], ['Reclaim Conveyor', 16]]);
+    const ws = olc[3].items.at(-1);
+    assert.deepEqual([ws.text, ws.spec, ws.good_label, ws.bad_label], ['Limit Switch Counter Weight', 'DI 03 / CH9', 'Baik', 'Rusak']);
+    // server lama (objek per conveyor): sql/026 menonaktifkan conveyor yang punya isian, menghapus yang belum, lalu area ditambahkan sekali
+    {
+      const fsx = await import('node:fs');
+      const { addSubjectsOnce } = await import('../src/forms/bootstrap.js');
+      const { SAFETY_AREAS_2026_12 } = await import('../src/forms/seed.js');
+      const typeId = (await db.query(`SELECT id FROM form_types WHERE code = 'safety_device'`)).rows[0].id;
+      await db.query(`UPDATE form_types SET subject_label = 'Conveyor' WHERE id = $1`, [typeId]);
+      await db.query('DELETE FROM form_subjects WHERE form_type_id = $1', [typeId]);
+      const mk = async (name, siteId = site.SRN) => (await db.query(`INSERT INTO form_subjects (form_type_id, site_id, name, detail) VALUES ($1,$2,$3,'Inloading') RETURNING id`, [typeId, siteId, name])).rows[0].id;
+      const cv11 = await mk('CV-11');
+      const cv12 = await mk('CV-12');
+      const other = await mk('CV-11', site.BMO); // site lain tidak tersentuh
+      await db.query(
+        `INSERT INTO form_records (form_type_id, subject_id, site_id, record_date, user_id, filler_name, subject_name, site_name, result)
+         VALUES ($1,$2,$3,$4,(SELECT id FROM users LIMIT 1),'Uji','CV-11','Suaran','ok')`,
+        [typeId, cv11, site.SRN, today],
+      );
+      await db.query(fsx.readFileSync(new URL('../sql/026_safety_device_per_area.sql', import.meta.url), 'utf8'));
+      const left = (await db.query('SELECT id, is_active FROM form_subjects WHERE id = ANY($1::int[]) ORDER BY id', [[cv11, cv12, other]])).rows;
+      assert.deepEqual(left, [{ id: cv11, is_active: false }, { id: other, is_active: true }], 'CV-11 punya isian: nonaktif; CV-12 dihapus');
+      assert.equal(await addSubjectsOnce('_uji_sd_area', 'safety_device', SAFETY_AREAS_2026_12, () => {}), 9);
+      assert.equal(await addSubjectsOnce('_uji_sd_area', 'safety_device', SAFETY_AREAS_2026_12, () => {}), 0);
+      const after = (await api('GET', '/api/forms/safety_device', { as: 'tek' })).json;
+      assert.equal(after.type.subject_label, 'Area');
+      assert.deepEqual(after.subjects.map((x) => x.name), ['Inloading 1', 'Outloading 1', 'Inloading 3', 'BLC', 'Outloading 3']);
+      await db.query('DELETE FROM form_records WHERE subject_id = $1', [cv11]);
+      await db.query('DELETE FROM form_subjects WHERE id = ANY($1::int[])', [[cv11, other]]);
+    }
+    // metal catcher / detector Suaran (form kertas 18 Des 2026): 5 unit, 4 metal tester OK / NO, type test & sensitivitas
+    {
+      const mc = (await api('GET', '/api/forms/metal_catcher', { as: 'tek' })).json;
+      assert.equal(mc.type.name, 'Pengujian Metal Catcher / Metal Detector');
+      assert.deepEqual(mc.subjects.map((x) => [x.name, x.detail]), [
+        ['CV-12', 'Metal detector · sensitivitas 1,1'], ['CV-14', 'Metal catcher'], ['CV-15', 'Metal catcher'], ['CV-47', 'Metal catcher'], ['CV-49', 'Metal catcher'],
+      ]);
+      assert.deepEqual(mc.type.header_fields.map((x) => x.key), ['type_test', 'sensitivitas', 'operator_cpp']);
+      const mcl = async () => (await api('GET', `/api/forms/metal_catcher/checklist?subject_id=${mc.subjects[0].id}`, { as: 'tek' })).json.sections;
+      const want = ['Besi Plate 3 x 100 x 100 mm', 'Besi Plate 3 x 100 x 200 mm', 'Besi Siku 5 x 80 mm', 'Besi Siku 3 x 200 mm'];
+      let ms = await mcl();
+      assert.deepEqual(ms.map((x) => x.title), ['Metal tester']);
+      assert.deepEqual(ms[0].items.map((i) => [i.text, i.good_label, i.bad_label]), want.map((t) => [t, 'OK', 'NO']));
+      // server lama (butir plat 30x30 dst., tanpa unit): sql/027 mengganti butir (yang lama dinonaktifkan), boleh dijalankan ulang
+      const tid = (await db.query(`SELECT id FROM form_types WHERE code = 'metal_catcher'`)).rows[0].id;
+      await db.query(`UPDATE form_types SET name = 'Pengujian Metal Catcher', header_fields = '[{"key":"merk_type","label":"Merk / type","type":"text"}]' WHERE id = $1`, [tid]);
+      await db.query(`UPDATE form_sections SET title = 'Metal yang dites' WHERE id = $1`, [ms[0].id]);
+      await db.query('DELETE FROM form_items WHERE section_id = $1', [ms[0].id]);
+      await db.query(`INSERT INTO form_items (form_type_id, section_id, sort_order, label, text, kind, good_label, bad_label) VALUES ($1,$2,1,'1','Plate 3 mm x 30 mm x 30 mm','check','Ketarik','Tidak')`, [tid, ms[0].id]);
+      const sql027 = (await import('node:fs')).readFileSync(new URL('../sql/027_metal_catcher_suaran.sql', import.meta.url), 'utf8');
+      await db.query(sql027);
+      await db.query(sql027);
+      ms = await mcl();
+      assert.deepEqual(ms[0].items.map((i) => [i.text, i.good_label, i.needs_photo]), want.map((t) => [t, 'OK', true]), 'butir lama tidak tampil, butir baru sekali saja');
+      assert.equal((await db.query(`SELECT count(*)::int AS n FROM form_items WHERE section_id = $1 AND NOT is_active`, [ms[0].id])).rows[0].n, 1);
+      const mt = (await api('GET', '/api/forms/metal_catcher')).json.type;
+      assert.deepEqual([mt.name, mt.header_fields.map((x) => x.key)], ['Pengujian Metal Catcher / Metal Detector', ['type_test', 'sensitivitas', 'operator_cpp']]);
+    }
     const tools = await api('GET', '/api/forms/tools_monthly', { as: 'tek' });
     // 75 baris di kertas = 72 alat + 3 judul kelompok (Screwdriver, Reversible gear spanner, Double open ended spanner),
     // ditambah 43 alat dari form inspeksi 1 Des 2026 yang belum ada di daftar awal
@@ -613,11 +683,11 @@ describe('Form digital serbaguna', () => {
     assert.equal(all[1].items.length, 2);
     assert.equal((await api('DELETE', `/api/forms/metal_catcher/sections/${sec.json.id}`)).status, 409);
 
-    const cv11 = (await api('GET', '/api/forms/safety_device')).json.subjects.find((s) => s.name === 'CV-11');
+    const cv11 = (await api('GET', '/api/forms/safety_device')).json.subjects.find((s) => s.name === 'Inloading 1');
     const copy = await api('POST', '/api/forms/safety_device/subjects', { body: { site_id: site.SRN, name: 'CV-99', detail: 'Uji', copy_from: cv11.id } });
     assert.equal(copy.status, 201);
     const cv99 = (await api('GET', '/api/forms/safety_device')).json.subjects.find((s) => s.name === 'CV-99');
-    assert.equal(cv99.own_items, 11);
+    assert.equal(cv99.own_items, 11 + 13 + 21);
     const typ = await api('PUT', '/api/forms/safety_device', { body: { fix_hours: 48, period: 'week' } });
     assert.equal(typ.json.type.fix_hours, 48);
   });
