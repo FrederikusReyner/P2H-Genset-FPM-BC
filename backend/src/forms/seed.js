@@ -103,9 +103,9 @@ const TOOLS = {
 let toolNo = 0;
 const TOOLS_MONTHLY = {
   code: 'tools_monthly',
-  name: 'Inspeksi Tools & Equipment',
+  name: 'Pemeriksaan Tools & Equipment',
   short_name: 'Tools & Equipment',
-  description: 'Inspeksi kondisi tools & equipment electric tiap kuartal.',
+  description: 'Pemeriksaan kondisi tools dan equipment electric.',
   icon: 'wrench',
   period: 'quarter',
   subject_label: 'Lokasi / gudang tools',
@@ -138,12 +138,12 @@ const TOOLS_MONTHLY = {
 
 /* ---------- Pengukuran arus motor ---------- */
 const RST = [
-  { key: 'k_r', label: 'Kosongan R' },
-  { key: 'k_s', label: 'Kosongan S' },
-  { key: 'k_t', label: 'Kosongan T' },
-  { key: 'm_r', label: 'Muatan R' },
-  { key: 'm_s', label: 'Muatan S' },
-  { key: 'm_t', label: 'Muatan T' },
+  { key: 'k_r', label: 'No Load R' },
+  { key: 'k_s', label: 'No Load S' },
+  { key: 'k_t', label: 'No Load T' },
+  { key: 'm_r', label: 'Load R' },
+  { key: 'm_s', label: 'Load S' },
+  { key: 'm_t', label: 'Load T' },
 ];
 const motor = (label, text, kw, max) => ({
   label,
@@ -199,7 +199,7 @@ export const MOTOR_JALUR_2026_12 = [
   ['SMO', 'Sambarata', [
     ['CR08', [['CF-08', 75], ['PC-08', 30, 2], ['RS-08', 15], ['SC-08', 30, 2], ['CV-30', 132]]],
     ['BLC', [['CV-31', 22], ['CV-32', 22], ['CV-33', 132]]],
-    ['CR10', [['CF-10', 75], ['PC-10', 30, 2], ['CV-38', 75], ['RS-10', 15], ['SC-10', 30, 2], ['CV-39', 132]]],
+    ['CR10', [['CF-10', 90], ['PC-10', 30, 2], ['CV-38', 75], ['RS-10', 15], ['SC-10', 30, 2], ['CV-39', 132]]],
   ]],
   ['GMO', 'Gurimbang', [
     ['CR14', [['CV-63', 90], ['PC-14', 55, 2], ['SC-14', 37, 2], ['CV-64', 55], ['CV-65', 132]]],
@@ -226,7 +226,7 @@ const AMPERE = {
   code: 'ampere',
   name: 'Pengukuran Arus Motor',
   short_name: 'Arus Motor',
-  description: 'Pengukuran arus R / S / T motor conveyor, sampler, dan pompa saat kosongan dan bermuatan.',
+  description: 'Pengukuran arus R / S / T motor conveyor, crusher, sampler, dan pompa saat no load dan load.',
   icon: 'bolt',
   period: 'month',
   subject_label: 'Lokasi',
@@ -390,9 +390,9 @@ export const SAFETY_AREAS_2026_12 = [
 
 const SAFETY = {
   code: 'safety_device',
-  name: 'Pengecekan Mingguan Electric Safety Device',
+  name: 'Pemeriksaan Electric Safety Device',
   short_name: 'Safety Device',
-  description: 'Pengecekan mingguan fungsi safety device per area; tiap conveyor satu bagian.',
+  description: 'Pemeriksaan fungsi safety device conveyor dan crusher per area.',
   icon: 'shield',
   period: 'week',
   subject_label: 'Area',
@@ -423,7 +423,7 @@ const METAL = {
   code: 'metal_catcher',
   name: 'Pengujian Metal Catcher / Metal Detector',
   short_name: 'Metal Catcher',
-  description: 'Uji fungsi metal catcher (tester ditarik) dan metal detector (tester terdeteksi) dengan besi plate / siku.',
+  description: 'Pengujian metal catcher dan metal detector dengan metal tester.',
   icon: 'magnet',
   period: 'week',
   subject_label: 'Unit',
@@ -461,9 +461,9 @@ export const GROUNDING_SMO_2026_12 = groundingSmo(GROUNDING_NOTE, VISUAL_NOTE);
 // kepala form & bagian visual sama dengan sql/028 (server yang formnya sudah dimuat)
 const GROUNDING = {
   code: 'grounding',
-  name: 'Pengukuran Pentanahan (Grounding) Penyalur Petir',
+  name: 'Pengukuran Grounding Penyalur Petir',
   short_name: 'Grounding',
-  description: 'Pengukuran tahanan pentanahan titik grounding dan penyalur petir.',
+  description: 'Pengukuran grounding resistance dan pemeriksaan visual penyalur petir.',
   icon: 'ground',
   period: 'half',
   subject_label: 'Lokasi',
@@ -525,9 +525,9 @@ export const loadCellTitle = (n) => `Load cell ${n} & modul SSC`;
 
 const WEIGHBRIDGE = {
   code: 'weighbridge',
-  name: 'Form Pemeriksaan Jembatan Timbang',
+  name: 'Pemeriksaan Jembatan Timbang',
   short_name: 'Jembatan Timbang',
-  description: 'Pemeriksaan kondisi jembatan timbang, 14 load cell beserta modul SSC-nya, dan peralatan control room.',
+  description: 'Pemeriksaan jembatan timbang, load cell, modul SSC, dan control room.',
   icon: 'scale',
   period: 'week',
   subject_label: 'Unit',
@@ -639,16 +639,16 @@ const RSTPE = [
 const yearly = { required: false, needs_photo: false };
 const TRAFO = {
   code: 'trafo',
-  name: 'Pemeriksaan Transformator',
+  name: 'Pemeriksaan Trafo',
   short_name: 'Trafo',
-  description: 'Pemeriksaan bulanan tegangan, beban, oli, tangki, bushing, dan kebersihan trafo, plus butir tahunan (megger, grounding, bushing).',
+  description: 'Pemeriksaan tegangan, load, oil, bushing, dan kebersihan trafo, termasuk megger dan grounding tahunan.',
   icon: 'transformer',
   period: 'month',
   subject_label: 'Trafo',
   fix_hours: 72,
   photo_required: true,
   filler_label: 'Electrician',
-  verifier_label: 'Spv Electric',
+  verifier_label: 'Supervisor Electric',
   sort_order: 9,
   header_fields: [cuaca],
   sections: [
@@ -708,9 +708,9 @@ const TRAFO = {
 const yn = { severity: 'fix', good: 'Y', bad: 'N' };
 const OIL_TRAP = {
   code: 'oil_trap',
-  name: 'Checklist Pemeriksaan Oil Trap',
+  name: 'Pemeriksaan Oil Trap',
   short_name: 'Oil Trap',
-  description: 'Pemeriksaan mingguan bak dan saluran oil trap (tidak tercampur air hujan, tidak bocor, bersih).',
+  description: 'Pemeriksaan bak dan saluran oil trap.',
   icon: 'drop',
   period: 'week',
   subject_label: 'Lokasi',
@@ -767,9 +767,9 @@ export const LCS_BMO = ['TL-04', 'WMP', 'KM3'].flatMap((p) => [1, 2].map((n) => 
 /* ---------- Pemeriksaan panel room / MCC (tiap 2 minggu) ---------- */
 const PANEL = {
   code: 'panel',
-  name: 'Form Pemeriksaan Panel Room',
+  name: 'Pemeriksaan Panel Room / MCC',
   short_name: 'Panel / MCC',
-  description: 'Pemeriksaan panel room / MCC tiap 2 minggu: pendingin, kebersihan, APAR, wiring diagram, kondisi fisik, koneksi, dan kabel.',
+  description: 'Pemeriksaan pendingin, kebersihan, APAR, wiring diagram, koneksi, dan kabel panel room / MCC.',
   icon: 'panel',
   period: 'biweek',
   subject_label: 'Panel',
@@ -825,9 +825,9 @@ const PANEL = {
 /* ---------- Pemeriksaan box local control (LCS) panel pompa (tiap 2 minggu) ---------- */
 const LCS = {
   code: 'lcs',
-  name: 'Form Pemeriksaan Box Local Control',
+  name: 'Pemeriksaan Box Local Control (LCS)',
   short_name: 'Box Local Control (LCS)',
-  description: 'Pemeriksaan box local control (LCS) panel pompa tiap 2 minggu: kondisi fisik panel, selector switch, lampu indikasi, kebersihan, koneksi, dan kerapian kabel.',
+  description: 'Pemeriksaan selector switch, lampu indikasi, koneksi, dan kabel box local control panel pompa.',
   icon: 'panel',
   period: 'biweek',
   subject_label: 'Panel',
@@ -863,9 +863,9 @@ const brk = { severity: 'fix', good: 'Baik', bad: 'Rusak / kurang' };
 const opt = { required: false, needs_photo: false };
 const MOTOR_TERMINAL = {
   code: 'motor_terminal',
-  name: 'Pemeriksaan Motor Listrik (Koneksi Terminal)',
+  name: 'Pemeriksaan Terminal Motor',
   short_name: 'Terminal Motor',
-  description: 'Pemeriksaan koneksi terminal dan fisik motor listrik tiap kuartal, dengan uji tahanan isolasi, tahanan belitan, dan uji tanpa beban.',
+  description: 'Pemeriksaan koneksi terminal dan fisik motor, termasuk insulation resistance, winding resistance, dan no load test.',
   icon: 'motor',
   period: 'quarter',
   subject_label: 'Motor',
@@ -907,12 +907,12 @@ const MOTOR_TERMINAL = {
       ],
     },
     {
-      title: 'Uji tahanan isolasi',
+      title: 'Insulation resistance test',
       note: 'Diisi bila diuji. Standar lebih dari 1 MOhm.',
       items: [
         {
           label: '1',
-          text: 'Tahanan isolasi',
+          text: 'Insulation resistance',
           kind: 'measure',
           unit: 'MOhm',
           fields: ['U - V', 'U - W', 'V - W', 'U - G', 'V - G', 'W - G'].map((l) => ({ key: l.replace(/ - /, '').toLowerCase(), label: l })),
@@ -923,12 +923,12 @@ const MOTOR_TERMINAL = {
       ],
     },
     {
-      title: 'Uji tahanan belitan',
+      title: 'Winding resistance test',
       note: 'Diisi bila diuji. Ketiga hasil harus sama (equal).',
       items: [
         {
           label: '1',
-          text: 'Tahanan belitan',
+          text: 'Winding resistance',
           kind: 'measure',
           unit: 'Ohm',
           fields: [
@@ -942,7 +942,7 @@ const MOTOR_TERMINAL = {
       ],
     },
     {
-      title: 'Uji tanpa beban',
+      title: 'No load test',
       note: 'Diisi bila diuji.',
       items: [
         { label: '1', text: 'Tegangan', kind: 'measure', unit: 'V', fields: [{ key: 'r', label: 'R' }, { key: 's', label: 'S' }, { key: 't', label: 'T' }], severity: 'note', ...opt },

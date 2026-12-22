@@ -686,12 +686,12 @@ const FIELD_PRESETS: Record<string, { key: string; label: string }[]> = {
     { key: 't', label: 'T' },
   ],
   rst2: [
-    { key: 'k_r', label: 'Kosongan R' },
-    { key: 'k_s', label: 'Kosongan S' },
-    { key: 'k_t', label: 'Kosongan T' },
-    { key: 'm_r', label: 'Muatan R' },
-    { key: 'm_s', label: 'Muatan S' },
-    { key: 'm_t', label: 'Muatan T' },
+    { key: 'k_r', label: 'No Load R' },
+    { key: 'k_s', label: 'No Load S' },
+    { key: 'k_t', label: 'No Load T' },
+    { key: 'm_r', label: 'Load R' },
+    { key: 'm_s', label: 'Load S' },
+    { key: 'm_t', label: 'Load T' },
   ],
 };
 const presetOf = (fields: { key: string }[]) =>
@@ -999,7 +999,7 @@ function ItemSheet({
                 options={[
                   { value: 'single', label: 'Satu nilai' },
                   { value: 'rst', label: 'R / S / T' },
-                  { value: 'rst2', label: 'R S T kosongan & muatan' },
+                  { value: 'rst2', label: 'R S T no load & load' },
                   { value: 'vsd', label: 'Arus & frekuensi VSD' },
                 ]}
               />

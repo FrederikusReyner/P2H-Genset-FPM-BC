@@ -34,8 +34,8 @@ export default function LauncherPage() {
             to="/genset"
             icon="generator"
             title="P2H Genset"
-            sub="Pemeriksaan harian genset tiap shift, rekap & PMMR."
-            period="Tiap shift"
+            sub="Pemeriksaan genset, rekap, dan PMMR."
+            period="Per shift"
             stop={gAA}
             fix={gA}
             progress={gRequired.length ? { label: 'Shift ini', done: gDone, total: gRequired.length } : null}

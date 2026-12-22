@@ -21,7 +21,7 @@ export const formIcon = (name: string): IconName => (ICONS.has(name as IconName)
 export const RESULT_TEXT: Record<FormResult, string> = { ok: 'Semua baik', finding: 'Ada temuan', stop: 'STOP' };
 export const RESULT_TONE: Record<FormResult, 'ok' | 'warn' | 'stop'> = { ok: 'ok', finding: 'warn', stop: 'stop' };
 export const SEVERITY_TEXT: Record<FormSeverity, string> = { stop: 'STOP', fix: 'Perbaiki', note: 'Catat' };
-export const PERIOD_TEXT: Record<string, string> = { shift: 'Tiap shift', day: 'Harian', week: 'Mingguan', biweek: 'Tiap 2 minggu', month: 'Bulanan', quarter: 'Per kuartal (3 bulan)', half: 'Per semester (6 bulan)', none: 'Sesuai kebutuhan' };
+export const PERIOD_TEXT: Record<string, string> = { shift: 'Per shift', day: 'Harian', week: 'Mingguan', biweek: '2 mingguan', month: 'Bulanan', quarter: 'Kuartalan', half: 'Semesteran', none: 'Sesuai kebutuhan' };
 
 export function useFormTypes() {
   return useQuery({

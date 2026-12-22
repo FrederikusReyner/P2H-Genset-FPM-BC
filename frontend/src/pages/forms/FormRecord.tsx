@@ -336,7 +336,7 @@ function MeasureValues({ a }: { a: FormAnswer }) {
     return n != null && ((a.min_value != null && n < a.min_value) || (a.max_value != null && n > a.max_value));
   };
   const labelOf = (k: string) =>
-    ({ v: 'Hasil', k_r: 'Kosong R', k_s: 'Kosong S', k_t: 'Kosong T', m_r: 'Muatan R', m_s: 'Muatan S', m_t: 'Muatan T', vsd_a: 'Arus VSD (A)', vsd_hz: 'Frekuensi VSD (Hz)' })[k] ?? k;
+    ({ v: 'Hasil', k_r: 'No Load R', k_s: 'No Load S', k_t: 'No Load T', m_r: 'Load R', m_s: 'Load S', m_t: 'Load T', vsd_a: 'Arus VSD (A)', vsd_hz: 'Frekuensi VSD (Hz)' })[k] ?? k;
   return (
     <div className="mvals">
       {entries.map(([k, v]) => (

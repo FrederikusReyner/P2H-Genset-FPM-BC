@@ -312,6 +312,21 @@ describe('Form digital serbaguna', () => {
     assert.deepEqual(am.map((x) => x.name), ['BLC', 'CR-08', 'CR-10']);
     assert.deepEqual(shape(await cl('ampere', am[1].id)), [['Crusher CR-08', 8], ['Mech Sampler CR-08', 6], ['Display VSD', 2]]);
     assert.deepEqual(shape(await cl('ampere', am[2].id)), [['Crusher CR-10', 8], ['Mech Sampler CR-10', 6], ['Metal Catcher CV-38', 3], ['Display VSD', 1]]);
+    // kW sesuai konfirmasi site; server yang sudah memuat angka lama dibetulkan sql/030
+    const cf = async () => (await cl('ampere', am[1].id))[0].items[0];
+    const cf10 = async () => (await smo('motor_terminal')).find((x) => x.name === 'CF-10');
+    const cfOk = async () => {
+      const i = await cf();
+      assert.deepEqual([i.text, i.spec, i.max_value], ['CF-08 Chain Feeder', '75 kW · arus maks 105 A', 105]);
+      assert.equal((await cf10()).detail, 'CR10 · 90 kW');
+    };
+    await cfOk();
+    await db.query(`UPDATE form_items SET spec = '55 kW · arus maks 105 A' WHERE id = $1`, [(await cf()).id]);
+    await db.query(`UPDATE form_subjects SET detail = 'CR10 · 75 kW' WHERE id = $1`, [(await cf10()).id]);
+    await db.query(fs.readFileSync(new URL('../sql/030_kw_motor_sambarata.sql', import.meta.url), 'utf8'));
+    await cfOk();
+    const c10 = (await cl('ampere', am[2].id))[0].items;
+    assert.deepEqual(c10.filter((i) => /^(CF|RS)-10/.test(i.text)).map((i) => [i.text, i.spec]), [['CF-10 Chain Feeder', '90 kW · arus maks 172 A'], ['RS-10 Roller Screen', '15 kW · arus maks 29 A']]);
     const ab = await cl('ampere', am[0].id);
     assert.deepEqual(shape(ab), [['BLC', 3], ['Mech Sampler BLC', 6], ['Metal Catcher', 3], ['Display VSD', 2]]);
     assert.deepEqual([ab[0].items[0].text, ab[0].items[0].spec, ab[0].items[0].max_value], ['CV-33', '132 kW · arus maks 240 A', 240]);
@@ -345,6 +360,35 @@ describe('Form digital serbaguna', () => {
     await db.query(sql);
     assert.equal((await db.query('SELECT 1 FROM form_subjects WHERE id = $1', [old])).rowCount, 0);
     assert.equal(await addSubjectsOnce('_uji_smo', 'ampere', S.AMPERE_SMO_2026_12, () => {}), 0);
+  });
+
+  test('penulisan form seragam: tanpa periode di judul / deskripsi, server lama lewat sql/031', async () => {
+    const types = async () => (await db.query('SELECT code, name, description, verifier_label FROM form_types ORDER BY code')).rows.filter((t) => t.code !== 'p2h_lv');
+    const items = async () => (await db.query(`SELECT i.id, i.text, i.fields, x.title FROM form_items i JOIN form_sections x ON x.id = i.section_id JOIN form_types t ON t.id = i.form_type_id WHERE t.code IN ('ampere', 'motor_terminal') ORDER BY i.id`)).rows;
+    const sql = fs.readFileSync(new URL('../sql/031_penulisan_form.sql', import.meta.url), 'utf8');
+    await db.query(sql); // tes lain menjalankan ulang sql/027 yang menulis deskripsi lama
+    const T = await types();
+    const I = await items();
+    assert.equal(T.length, 11);
+    for (const t of T) {
+      assert.match(t.name, /^(Pemeriksaan|Pengukuran|Pengujian) /, t.code);
+      assert.match(t.description, /^(Pemeriksaan|Pengukuran|Pengujian) .+\.$/, t.code);
+      assert.doesNotMatch(`${t.name} ${t.description}`, /harian|mingguan|bulanan|kuartal|semester|2 minggu/i, t.code);
+    }
+    // kembalikan ke penulisan lama; judul yang sudah diubah admin tidak ditimpa
+    await db.query(`UPDATE form_types SET description = 'lama' WHERE code <> 'p2h_lv'`);
+    await db.query(`UPDATE form_types SET name = 'Inspeksi Tools & Equipment' WHERE code = 'tools_monthly'`);
+    await db.query(`UPDATE form_types SET name = 'Judul admin' WHERE code = 'oil_trap'`);
+    await db.query(`UPDATE form_types SET verifier_label = 'Spv Electric' WHERE code = 'trafo'`);
+    await db.query(`UPDATE form_items SET fields = replace(replace(fields::text, '"No Load ', '"Kosongan '), '"Load ', '"Muatan ')::jsonb WHERE fields::text LIKE '%"k_r"%'`);
+    await db.query(`UPDATE form_sections SET title = 'Uji tahanan isolasi' WHERE title = 'Insulation resistance test'`);
+    await db.query(`UPDATE form_items SET text = 'Tahanan isolasi' WHERE text = 'Insulation resistance'`);
+    await db.query(sql);
+    await db.query(sql);
+    assert.equal((await db.query(`SELECT name FROM form_types WHERE code = 'oil_trap'`)).rows[0].name, 'Judul admin');
+    await db.query(`UPDATE form_types SET name = 'Pemeriksaan Oil Trap' WHERE code = 'oil_trap'`);
+    assert.deepEqual(await types(), T);
+    assert.deepEqual(await items(), I);
   });
 
   test('laporan grounding: foto wajib tiap hasil ukur, PDF & Word siap cetak, nilai sebelumnya, server lama lewat sql/028', async () => {
@@ -481,7 +525,7 @@ describe('Form digital serbaguna', () => {
     assert.equal(await addOnce('_uji_motor_terminal', 'motor_terminal', seedM.MOTOR_TERMINAL_2026_12, () => {}), 0);
     assert.equal(await addOnce('_uji_ampere', 'ampere', seedM.AMPERE_SITES_2026_12, () => {}), 0);
     const mtCl = (await api('GET', `/api/forms/motor_terminal/checklist?subject_id=${mtSrn.id}`)).json.sections;
-    assert.deepEqual(mtCl.map((x) => x.title), ['Koneksi terminal', 'Pemeriksaan fisik', 'Uji tahanan isolasi', 'Uji tahanan belitan', 'Uji tanpa beban']);
+    assert.deepEqual(mtCl.map((x) => x.title), ['Koneksi terminal', 'Pemeriksaan fisik', 'Insulation resistance test', 'Winding resistance test', 'No load test']);
     // tahanan isolasi di bawah 1 MOhm jadi temuan; uji lain boleh dilewati
     const r = await api('POST', '/api/forms/motor_terminal/records', {
       as: 'tek',
@@ -489,7 +533,7 @@ describe('Form digital serbaguna', () => {
         subject_id: mtSrn.id,
         record_date: today,
         signature_png: SIG,
-        answers: fill(mtCl, (it) => (it.text === 'Tahanan isolasi' ? { values: { uv: 50, uw: 50, vw: 50, ug: 0.4, vg: 30, wg: 30 } } : it.required ? null : 'skip')),
+        answers: fill(mtCl, (it) => (it.text === 'Insulation resistance' ? { values: { uv: 50, uw: 50, vw: 50, ug: 0.4, vg: 30, wg: 30 } } : it.required ? null : 'skip')),
       },
     });
     assert.equal(r.status, 201, JSON.stringify(r.json));
@@ -1023,7 +1067,7 @@ describe('Form digital serbaguna', () => {
 
     // form box local control (LCS): 10 butir sesuai kertas, tiap 2 minggu, khusus panel pompa Binungan
     const lcs = (await api('GET', '/api/forms/lcs')).json;
-    assert.equal(lcs.type.name, 'Form Pemeriksaan Box Local Control');
+    assert.equal(lcs.type.name, 'Pemeriksaan Box Local Control (LCS)');
     assert.equal(lcs.period.label, '2 minggu ini');
     assert.deepEqual(lcs.subjects.map((x) => x.name), [
       'Pompa TL-04 Panel 1', 'Pompa TL-04 Panel 2', 'Pompa WMP Panel 1', 'Pompa WMP Panel 2', 'Pompa KM3 Panel 1', 'Pompa KM3 Panel 2',

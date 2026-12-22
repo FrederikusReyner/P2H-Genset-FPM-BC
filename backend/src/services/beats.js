@@ -157,7 +157,7 @@ export function buildDescription({ form, answer }) {
 }
 
 const fmtNum = (v) => String(v).replace('.', ',');
-/** Hasil ukur butir form digital, mis. "terukur Kosongan R 200 A, di luar batas maks 81 A". */
+/** Hasil ukur butir form digital, mis. "terukur No Load R 200 A, di luar batas maks 81 A". */
 function measureText(a) {
   const vals = a.values && typeof a.values === 'object' ? a.values : {};
   const labels = Object.fromEntries((a.fields || []).map((f) => [f.key, f.label]));

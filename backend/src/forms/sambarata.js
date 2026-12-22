@@ -197,8 +197,8 @@ export const METAL_SMO_2026_12 = [
 
 /* ---------- arus motor: satu objek per lokasi, seperti lembar kertasnya ---------- */
 const RST = [
-  { key: 'k_r', label: 'Kosongan R' }, { key: 'k_s', label: 'Kosongan S' }, { key: 'k_t', label: 'Kosongan T' },
-  { key: 'm_r', label: 'Muatan R' }, { key: 'm_s', label: 'Muatan S' }, { key: 'm_t', label: 'Muatan T' },
+  { key: 'k_r', label: 'No Load R' }, { key: 'k_s', label: 'No Load S' }, { key: 'k_t', label: 'No Load T' },
+  { key: 'm_r', label: 'Load R' }, { key: 'm_s', label: 'Load S' }, { key: 'm_t', label: 'Load T' },
 ];
 const base = { kind: 'measure', severity: 'fix', required: false, needs_photo: false };
 const motors = (title, list, note) => ({
@@ -235,7 +235,8 @@ export const AMPERE_SMO_2026_12 = [
   {
     site: 'SMO', name: 'CR-08', detail: 'Crusher CR-08 dan mech sampler',
     sections: [
-      motors('Crusher CR-08', [['CF-08 Chain Feeder', 55, 105], ['PC-08 Primary Crusher Motor 1', 30, 58], ['PC-08 Primary Crusher Motor 2', 30, 58], ['RS-08 Roller Screen', 15, 29], ['SC-08 Secondary Crusher Motor 1', 30, 58], ['SC-08 Secondary Crusher Motor 2', 30, 58], ['CV-30 Stacking Conveyor', 132, 240], ['Oil Cooler', 0.75, 1.4]]),
+      // CF-08 di kertas tertulis 55 kW; site mengonfirmasi 75 kW. Arus maks tetap mengikuti kertas
+      motors('Crusher CR-08', [['CF-08 Chain Feeder', 75, 105], ['PC-08 Primary Crusher Motor 1', 30, 58], ['PC-08 Primary Crusher Motor 2', 30, 58], ['RS-08 Roller Screen', 15, 29], ['SC-08 Secondary Crusher Motor 1', 30, 58], ['SC-08 Secondary Crusher Motor 2', 30, 58], ['CV-30 Stacking Conveyor', 132, 240], ['Oil Cooler', 0.75, 1.4]]),
       motors('Mech Sampler CR-08', [['Primary Sampler', 7.5, 14], ['Belt Feeder 01', 0.75, 1.4], ['Roll Crusher 01', 5.5, 10], ['Roll Crusher 02', 5.5, 10], ['Secondary Sampler', 0.75, 1.4], ['Belt Feeder 02', 0.55, 1]], PRIMARY),
       vsd(['CF-08 Chain Feeder', 'CV-30 Stacking Conveyor']),
     ],
@@ -243,7 +244,7 @@ export const AMPERE_SMO_2026_12 = [
   {
     site: 'SMO', name: 'CR-10', detail: 'Crusher CR-10, mech sampler, metal catcher CV-38',
     sections: [
-      // RS-10 di kertas tertulis 30 kW dengan arus maks 29 A; dokumen jalur distribusi power dan RS-08 (29 A) menunjukkan 15 kW
+      // RS-10 di kertas tertulis 30 kW; site mengonfirmasi 15 kW, satu motor
       motors('Crusher CR-10', [['CF-10 Chain Feeder', 90, 172], ['PC-10 Primary Crusher Motor 1', 30, 58], ['PC-10 Primary Crusher Motor 2', 30, 58], ['RS-10 Roller Screen', 15, 29], ['SC-10 Secondary Crusher Motor 1', 30, 58], ['SC-10 Secondary Crusher Motor 2', 30, 58], ['CV-38 Transfer', 75, 141], ['CV-39 Stacking', 132, 240]]),
       motors('Mech Sampler CR-10', [['Primary Sampler', 7.5, 14], ['Belt Feeder 01', 0.55, 3], ['Belt Feeder 02', 0.55, 3], ['Roll Crusher 01', 5.5, 11], ['Roll Crusher 02', 5.5, 11], ['Secondary Sampler', 0.75, 1.4]], PRIMARY),
       catcher('Metal Catcher CV-38'),
