@@ -6,6 +6,7 @@ import { query } from '../db.js';
 import { badRequest, forbidden, notFound, unauthorized } from '../errors.js';
 import { requireAuth, scopeOf, GENSET_CODE, requireForm, canUseForm } from '../middleware/auth.js';
 import { FORM_REKAP_BUILD } from '../services/export/form-rekap.js';
+import { FORM_REPORT } from '../services/export/grounding-report.js';
 import { parse } from '../middleware/validate.js';
 import { buildFormDocx } from '../services/export/docx.js';
 import { buildFormPdf } from '../services/export/pdf.js';
@@ -64,12 +65,17 @@ r.get('/file', async (req, res) => {
   if (!u?.is_active) throw unauthorized();
 
   // hak akses form bisa dicabut sesudah tiket dibuat: cek lagi saat diunduh
-  if (!canUseForm(u, p.kind === 'form_rekap' ? p.code : GENSET_CODE)) throw forbidden('Akun Anda tidak diberi akses ke form ini. Hubungi admin.');
+  if (!canUseForm(u, ['form_rekap', 'form_report'].includes(p.kind) ? p.code : GENSET_CODE)) throw forbidden('Akun Anda tidak diberi akses ke form ini. Hubungi admin.');
 
   let out;
   if (p.kind === 'form_rekap') {
     out = await FORM_REKAP_BUILD[p.format](p.code, p.filters || {}, u);
     if (!out) throw notFound('Jenis form tidak ditemukan.');
+  } else if (p.kind === 'form_report') {
+    const scope = scopeOf(u);
+    const f = (await query('SELECT r.site_id FROM form_records r JOIN form_types t ON t.id = r.form_type_id WHERE r.id = $1 AND t.code = $2', [p.id, p.code])).rows[0];
+    if (!f || (scope != null && f.site_id !== scope)) throw notFound('Data tidak ditemukan.');
+    out = await FORM_REPORT[p.code][p.format](p.id);
   } else if (p.kind === 'p2h') {
     const scope = scopeOf(u);
     if (scope != null) {

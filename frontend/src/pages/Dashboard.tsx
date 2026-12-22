@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { DraftList } from '../components/Drafts';
 import { Icon } from '../components/Icon';
 import { SiteFindings, StatusBar, TopItems, TrendChart } from '../components/charts';
 import { UnitTile } from '../components/UnitTile';
@@ -40,6 +41,7 @@ export default function DashboardPage() {
 
   return (
     <div className={`dash ${stale ? 'is-stale' : ''}`}>
+      {canFill && <DraftList prefix="p2h:" />}
       {/* ---------- penyaring: satu baris di atas ---------- */}
       <div className="filterbar">
         <div className="filterbar__title">

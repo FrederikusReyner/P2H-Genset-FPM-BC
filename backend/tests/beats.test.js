@@ -343,7 +343,7 @@ describe('Kiriman temuan P2H ke BEATS (Hazard)', () => {
       if (it.kind === 'check') return { item_id: it.id, condition: 'good' };
       if (it.kind === 'measure') {
         const v = it.min_value != null ? Number(it.min_value) + 1 : it.max_value != null ? Number(it.max_value) / 2 : 1;
-        return { item_id: it.id, values: Object.fromEntries(it.fields.map((f) => [f.key, v])) };
+        return { item_id: it.id, values: Object.fromEntries(it.fields.map((f) => [f.key, v])), ...extra };
       }
       return { item_id: it.id, value: it.input_type === 'date' ? '2027-06-30' : it.input_type === 'number' ? '5' : 'ok' };
     });

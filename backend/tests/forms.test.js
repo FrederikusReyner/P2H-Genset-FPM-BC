@@ -110,7 +110,7 @@ describe('Form digital serbaguna', () => {
     );
     const by = Object.fromEntries(r.json.items.map((t) => [t.code, t]));
     assert.equal(by.tools_monthly.subjects, 1);
-    assert.equal(by.safety_device.subjects, 9); // 5 area Suaran + 4 area Gurimbang
+    assert.equal(by.safety_device.subjects, 12); // 5 area Suaran + 4 area Gurimbang + 3 area Sambarata
     assert.equal(by.safety_device.period_label, 'Minggu ini');
     // teknisi site lain tidak melihat objek Suaran
     const r2 = await api('GET', '/api/forms', { as: 'tek2' });
@@ -166,6 +166,8 @@ describe('Form digital serbaguna', () => {
       assert.deepEqual(after.subjects.map((x) => x.name), ['Inloading 1', 'Outloading 1', 'Inloading 3', 'BLC', 'Outloading 3']);
       await db.query('DELETE FROM form_records WHERE subject_id = $1', [cv11]);
       await db.query('DELETE FROM form_subjects WHERE id = ANY($1::int[])', [[cv11, other]]);
+      const { SAFETY_SMO_2026_12 } = await import('../src/forms/sambarata.js');
+      assert.equal(await addSubjectsOnce('_uji_sd_smo', 'safety_device', SAFETY_SMO_2026_12, () => {}), 3);
     }
     // metal catcher / detector Suaran (form kertas 18 Des 2026): 5 unit, 4 metal tester OK / NO, type test & sensitivitas
     {
@@ -210,7 +212,7 @@ describe('Form digital serbaguna', () => {
     const own = async (code) => (await api('GET', `/api/forms/${code}`)).json;
     const g = await own('grounding');
     assert.equal(g.subjects[0].name, 'Suaran - BMO 1');
-    assert.equal(g.subjects[0].own_items, 21);
+    assert.equal(g.subjects[0].own_items, 21 * 2); // 21 titik ukur + 21 pemeriksaan visual
     // 14 load cell Suaran, tiap load cell: 3 butir load cell + 4 butir modul SSC
     assert.equal((await own('weighbridge')).shared_items, 3 + 14 * 7 + 5);
     const tw = await own('trafo');
@@ -267,10 +269,151 @@ describe('Form digital serbaguna', () => {
     const cl = (await api('GET', `/api/forms/grounding/checklist?subject_id=${g.subjects[0].id}`, { as: 'tek' })).json.sections;
     const r = await api('POST', '/api/forms/grounding/records', {
       as: 'tek',
-      body: { subject_id: g.subjects[0].id, record_date: today, signature_png: SIG, answers: fill(cl, (it) => (it.text === 'CV-12' ? { values: { v: 7.2 } } : { values: { v: 1.4 } })) },
+      body: { subject_id: g.subjects[0].id, record_date: today, signature_png: SIG, answers: fill(cl, (it) => (it.kind !== 'measure' ? null : it.text === 'CV-12' ? { values: { v: 7.2 } } : { values: { v: 1.4 } })) },
     });
     assert.equal(r.status, 201, JSON.stringify(r.json));
     assert.equal(r.json.n_fix, 1);
+  });
+
+  test('Sambarata dari form kertas: safety device, metal catcher (tester sendiri), arus motor + VSD, grounding, server lama lewat sql/029', async () => {
+    const smo = async (code) => (await api('GET', `/api/forms/${code}`)).json.subjects.filter((x) => x.site_id === site.SMO);
+    const cl = async (code, id) => (await api('GET', `/api/forms/${code}/checklist?subject_id=${id}`)).json.sections;
+    const shape = (secs) => secs.map((x) => [x.title, x.items.length]);
+
+    // safety device: jumlah butir per bagian sama dengan kertas
+    const sd = await smo('safety_device');
+    assert.deepEqual(sd.map((x) => x.name), ['CR-08', 'CR-10', 'BLC']);
+    const cr08 = await cl('safety_device', sd[0].id);
+    assert.deepEqual(shape(cr08), [['CF-08', 5], ['PC-08', 3], ['RS-08', 1], ['SC-08', 3], ['CV-30', 16], ['Tripper', 3]]);
+    assert.deepEqual([cr08[0].items[0].text, cr08[0].items[0].spec, cr08[0].items[0].good_label, cr08[0].items[0].bad_label], ['Emergency Pull Cord', 'E.01 · I/O I 2.7', 'Fungsi', 'Rusak']);
+    const cr10 = await cl('safety_device', sd[1].id);
+    assert.deepEqual(shape(cr10), [['General', 1], ['CF-10', 5], ['PC-10', 4], ['CV-38', 11], ['RS-10', 3], ['SC-10', 4], ['CV-39', 15], ['Tripper', 4], ['Metal Catcher', 2]]);
+    assert.deepEqual(cr10[7].items.map((i) => i.spec), ['I/O 17.5', 'I/O 17.4', 'I/O 19.3', 'I/O 19.4']);
+    assert.equal(cr10[8].items[0].spec, null);
+    const blc = await cl('safety_device', sd[2].id);
+    assert.deepEqual(shape(blc), [['CV-33', 28], ['CV-31', 7], ['CV-32', 7], ['Mech Sampler', 3], ['Hydraulic Chute', 2]]);
+    assert.deepEqual(blc[2].items.map((i) => i.spec), ['E.01 · I/O 12.3', 'S.01 · I/O 12.5', 'S.02 · I/O 12.5', 'P.01 · I/O 12.3', 'P.02 · I/O 12.3', 'R.01 · I/O 12.4', 'B.01 · I/O 12.6']);
+
+    // metal: hanya tester Sambarata, daftar umum (Suaran) tidak ikut tampil; salinan objek juga begitu
+    const mt = await smo('metal_catcher');
+    assert.deepEqual(mt.map((x) => x.name), ['CV-33 Metal Detector', 'CV-33 Metal Catcher', 'CV-38 Metal Catcher']);
+    const want = ['Besi Plate 3 x 50 x 50 mm', 'Besi Plate 3 x 50 x 100 mm', 'Besi Plate 3 x 100 x 100 mm', 'Besi Siku 50 x 50 x 200 mm'];
+    const mcl = await cl('metal_catcher', mt[0].id);
+    assert.deepEqual(mcl.flatMap((x) => x.items.map((i) => i.text)), want);
+    const cp = await api('POST', '/api/forms/metal_catcher/subjects', { body: { site_id: site.SMO, name: 'Uji salin', copy_from: mt[0].id } });
+    assert.deepEqual((await cl('metal_catcher', cp.json.id)).flatMap((x) => x.items.map((i) => i.text)), want);
+    await db.query('DELETE FROM form_subjects WHERE id = $1', [cp.json.id]);
+    const mrec = await api('POST', '/api/forms/metal_catcher/records', { body: { subject_id: mt[0].id, record_date: today, header: { sensitivitas: 'Coarse 2 / Fine 800' }, signature_png: SIG, answers: fill(mcl) } });
+    assert.equal(mrec.status, 201, JSON.stringify(mrec.json));
+    await db.query('DELETE FROM form_records WHERE id = $1', [mrec.json.id]);
+
+    // arus motor: arus maks dari kertas, frekuensi VSD hanya dicatat
+    const am = await smo('ampere');
+    assert.deepEqual(am.map((x) => x.name), ['BLC', 'CR-08', 'CR-10']);
+    assert.deepEqual(shape(await cl('ampere', am[1].id)), [['Crusher CR-08', 8], ['Mech Sampler CR-08', 6], ['Display VSD', 2]]);
+    assert.deepEqual(shape(await cl('ampere', am[2].id)), [['Crusher CR-10', 8], ['Mech Sampler CR-10', 6], ['Metal Catcher CV-38', 3], ['Display VSD', 1]]);
+    const ab = await cl('ampere', am[0].id);
+    assert.deepEqual(shape(ab), [['BLC', 3], ['Mech Sampler BLC', 6], ['Metal Catcher', 3], ['Display VSD', 2]]);
+    assert.deepEqual([ab[0].items[0].text, ab[0].items[0].spec, ab[0].items[0].max_value], ['CV-33', '132 kW · arus maks 240 A', 240]);
+    const load = (v) => ({ m_r: v, m_s: v, m_t: v });
+    const arec = await api('POST', '/api/forms/ampere/records', {
+      body: { subject_id: am[0].id, record_date: today, signature_png: SIG, answers: [{ item_id: ab[0].items[0].id, values: load(195) }, { item_id: ab[0].items[1].id, values: load(50) }, { item_id: ab[3].items[0].id, values: { vsd_a: 180, vsd_hz: 53 } }] },
+    });
+    assert.equal(arec.status, 201, JSON.stringify(arec.json));
+    assert.equal(arec.json.n_fix, 1, 'hanya CV-31 50 A > 43 A');
+    await db.query('DELETE FROM form_records WHERE id = $1', [arec.json.id]);
+
+    // grounding: 11 titik + data teknis untuk laporan
+    const gr = await smo('grounding');
+    assert.deepEqual(gr.map((x) => x.name), ['Sambarata']);
+    const gcl = await cl('grounding', gr[0].id);
+    assert.deepEqual(shape(gcl), [['Titik grounding', 11], ['Pemeriksaan visual', 11]]);
+    assert.deepEqual(gcl[0].items[1].attrs, { tech: { jenis: 'Electrostatic', air_terminal: 'TSTLP SMT-ESE60', proteksi: 'Radius 110 m' } });
+    assert.equal(gcl[0].items[1].max_value, 5);
+
+    // server lama: objek arus motor "Sambarata" dinonaktifkan bila ada isian, dihapus bila belum; objek baru ditambah sekali
+    const { addSubjectsOnce } = await import('../src/forms/bootstrap.js');
+    const S = await import('../src/forms/sambarata.js');
+    const tid = (await db.query(`SELECT id FROM form_types WHERE code = 'ampere'`)).rows[0].id;
+    const sql = fs.readFileSync(new URL('../sql/029_form_sambarata.sql', import.meta.url), 'utf8');
+    const old = (await db.query(`INSERT INTO form_subjects (form_type_id, site_id, name) VALUES ($1,$2,'Sambarata') RETURNING id`, [tid, site.SMO])).rows[0].id;
+    const recs = `INSERT INTO form_records (form_type_id, subject_id, site_id, record_date, user_id, filler_name, subject_name, site_name, result) VALUES ($1,$2,$3,$4,(SELECT id FROM users LIMIT 1),'Uji','Sambarata','Sambarata','ok')`;
+    await db.query(recs, [tid, old, site.SMO, today]);
+    await db.query(sql);
+    assert.equal((await db.query('SELECT is_active FROM form_subjects WHERE id = $1', [old])).rows[0].is_active, false);
+    await db.query('DELETE FROM form_records WHERE subject_id = $1', [old]);
+    await db.query(sql);
+    assert.equal((await db.query('SELECT 1 FROM form_subjects WHERE id = $1', [old])).rowCount, 0);
+    assert.equal(await addSubjectsOnce('_uji_smo', 'ampere', S.AMPERE_SMO_2026_12, () => {}), 0);
+  });
+
+  test('laporan grounding: foto wajib tiap hasil ukur, PDF & Word siap cetak, nilai sebelumnya, server lama lewat sql/028', async () => {
+    const JSZip = (await import('jszip')).default;
+    const g = (await api('GET', '/api/forms/grounding')).json;
+    const sid = g.subjects[0].id;
+    assert.equal(g.type.measure_photo, true);
+    assert.ok(g.type.header_fields.some((f) => f.key === 'kalibrasi_exp' && f.prefill));
+    await db.query('DELETE FROM form_records WHERE subject_id = $1', [sid]);
+    const cl = (await api('GET', `/api/forms/grounding/checklist?subject_id=${sid}`)).json.sections;
+    assert.deepEqual(cl.map((s) => [s.title, s.items.length]), [['Titik grounding', 21], ['Pemeriksaan visual', 21]]);
+    // data teknis titik diisi admin; ubah lain tanpa tech tidak menghapusnya
+    const it = cl[0].items[0];
+    const put = { section_id: it.section_id, label: it.label, text: it.text, spec: it.spec, kind: 'measure', severity: 'fix', unit: 'Ohm', max_value: 5, needs_photo: true };
+    const tech = { jenis: 'Konvensional', air_terminal: 'Batang tembaga', down_conductor: 'BCC 70 mm2', elektroda: 'Rod tembaga' };
+    assert.equal((await api('PUT', `/api/forms/grounding/items/${it.id}`, { body: { ...put, tech } })).status, 200);
+    assert.equal((await api('PUT', `/api/forms/grounding/items/${it.id}`, { body: put })).status, 200);
+    assert.deepEqual((await db.query('SELECT attrs FROM form_items WHERE id = $1', [it.id])).rows[0].attrs, { tech });
+
+    const answers = (v) => fill(cl, (x) => (x.kind === 'measure' ? { values: { v: x.text === 'CV-12' ? v : 1.4 } } : x.text === 'CV-13' ? { condition: 'bad', note: 'Klem\nlepas', photos: [PHOTO] } : null));
+    const old = await api('POST', '/api/forms/grounding/records', { body: { subject_id: sid, record_date: '2026-01-10', signature_png: SIG, answers: answers(3.21) } });
+    assert.equal(old.status, 201, JSON.stringify(old.json));
+    // hasil dalam batas tanpa foto ditolak
+    const noPhoto = answers(1.5).map((a, i) => (i === 0 ? { ...a, photos: [] } : a));
+    const rej = await api('POST', '/api/forms/grounding/records', { as: 'tek', body: { subject_id: sid, record_date: today, signature_png: SIG, answers: noPhoto } });
+    assert.equal(rej.status, 422);
+    assert.equal(rej.json.error.code, 'photo_required');
+    const header = { alat: 'Kyoritsu 4105A', alat_sn: 'W123', kalibrasi_tgl: '2020-01-05', kalibrasi_exp: '2021-01-05', metode: '3 titik' };
+    const rec = await api('POST', '/api/forms/grounding/records', { as: 'tek', body: { subject_id: sid, record_date: today, header, signature_png: SIG, answers: answers(7.2) } });
+    assert.equal(rec.status, 201, JSON.stringify(rec.json));
+    assert.equal(rec.json.n_fix, 2);
+    // foto hasil ukur yang dalam batas ikut tersimpan
+    const det = (await api('GET', `/api/forms/grounding/records/${rec.json.id}`)).json;
+    assert.ok(det.sections[0].items.every((a) => a.photos.length === 1));
+
+    const get = async (format, as = 'tek') => {
+      const t = await api('POST', `/api/forms/grounding/records/${rec.json.id}/report`, { as, body: { format } });
+      if (t.status !== 200) return t;
+      const f = await fetch(base + t.json.path);
+      return { status: f.status, type: f.headers.get('content-type'), buf: Buffer.from(await f.arrayBuffer()) };
+    };
+    const pdf = await get('pdf');
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.buf.subarray(0, 5).toString(), '%PDF-');
+    const word = await get('docx');
+    const xml = await (await JSZip.loadAsync(word.buf)).file('word/document.xml').async('string');
+    const txt = xml.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+    for (const s of ['I. DATA UMUM', 'II. ALAT UKUR', 'III. DATA TEKNIS INSTALASI', 'IV. HASIL PEMERIKSAAN', 'VI. KESIMPULAN', 'Kyoritsu 4105A', 'BCC 70 mm2', '10 Januari 2026', '3,21', 'Tidak memenuhi', '5 Januari 2021', 'Visual: Rusak. Klem lepas'])
+      assert.ok(txt.includes(s), s);
+    assert.ok(txt.includes('Dari 21 titik, 21 titik sudah diukur. 20 titik memenuhi batas tahanan pentanahan maksimum 5 Ohm dan 1 titik tidak memenuhi, yaitu CV-12 (7,2 Ohm).'));
+    assert.ok(txt.includes('kerusakan pada 1 dari 21 titik: CV-13.'));
+    fs.writeFileSync(path.join(here, 'out', 'contoh-laporan-grounding.pdf'), pdf.buf);
+    fs.writeFileSync(path.join(here, 'out', 'contoh-laporan-grounding.docx'), word.buf);
+    // site lain dan form tanpa format laporan ditolak
+    assert.equal((await get('pdf', 'tek2')).status, 404);
+    assert.equal((await api('POST', `/api/forms/panel/records/${rec.json.id}/report`, { body: { format: 'pdf' } })).status, 404);
+
+    // server lama: tanpa bagian visual & kepala lama. sql/028 melengkapinya dan aman dijalankan dua kali
+    const vis = cl[1].id;
+    await db.query('DELETE FROM form_items WHERE section_id = $1', [vis]);
+    await db.query('DELETE FROM form_sections WHERE id = $1', [vis]);
+    await db.query(`UPDATE form_types SET measure_photo = false, header_fields = '[]' WHERE code = 'grounding'`);
+    const sql = fs.readFileSync(new URL('../sql/028_laporan_grounding.sql', import.meta.url), 'utf8');
+    await db.query(sql);
+    await db.query(sql);
+    const after = (await api('GET', `/api/forms/grounding/checklist?subject_id=${sid}`)).json.sections;
+    assert.deepEqual(after.map((s) => [s.title, s.note, s.items.map((i) => [i.label, i.text, i.kind, i.good_label, i.bad_label])]), cl.map((s) => [s.title, s.note, s.items.map((i) => [i.label, i.text, i.kind, i.good_label, i.bad_label])]));
+    assert.deepEqual((await api('GET', '/api/forms/grounding')).json.type.header_fields, g.type.header_fields);
+    await db.query('DELETE FROM form_records WHERE id = $1', [old.json.id]);
   });
 
   test('form baru: oil trap power house, panel / MCC (tiap 2 minggu), koneksi terminal motor (kuartal)', async () => {
@@ -322,7 +465,7 @@ describe('Form digital serbaguna', () => {
     assert.ok(mt.subjects.some((x) => x.name === 'CV-53' && x.detail === 'CR12'), 'kW tidak tertulis di dokumen: tanpa kW');
     // arus motor: satu objek per site, bagian = beban / panel, arus maks belum diisi (dokumen hanya mencantumkan kW)
     const ampAll = (await api('GET', '/api/forms/ampere')).json.subjects;
-    assert.deepEqual(ampAll.map((x) => x.name).sort(), ['Binungan', 'Gurimbang', 'Lati', 'Sambarata', 'Suaran']);
+    assert.deepEqual(ampAll.map((x) => x.name).sort(), ['BLC', 'Binungan', 'CR-08', 'CR-10', 'Gurimbang', 'Lati', 'Suaran']);
     const lati = ampAll.find((x) => x.name === 'Lati');
     assert.equal(lati.own_items, 29);
     const latiCl = (await api('GET', `/api/forms/ampere/checklist?subject_id=${lati.id}`)).json.sections;

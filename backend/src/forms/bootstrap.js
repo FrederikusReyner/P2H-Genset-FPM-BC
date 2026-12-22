@@ -54,9 +54,9 @@ export async function addSubjectsOnce(flag, code, subjects, log = console.log) {
         const ex = await c.query('SELECT 1 FROM form_subjects WHERE form_type_id = $1 AND site_id = $2 AND lower(name) = lower($3)', [t.id, sid, s.name]);
         if (ex.rowCount) continue;
         const sub = await c.query(
-          `INSERT INTO form_subjects (form_type_id, site_id, name, detail, sort_order)
-           VALUES ($1,$2,$3,$4,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_subjects WHERE form_type_id = $1)) RETURNING id`,
-          [t.id, sid, s.name, s.detail ?? null],
+          `INSERT INTO form_subjects (form_type_id, site_id, name, detail, own_only, sort_order)
+           VALUES ($1,$2,$3,$4,$5,(SELECT COALESCE(max(sort_order),0) + 1 FROM form_subjects WHERE form_type_id = $1)) RETURNING id`,
+          [t.id, sid, s.name, s.detail ?? null, s.own_only ?? false],
         );
         await insertSections(c, t.id, sub.rows[0].id, s.sections ?? [], t.photo_required);
         n += 1;
@@ -85,14 +85,15 @@ export async function seedForms(log = console.log, list = FORM_SEED) {
       if (!ex.rowCount) {
         const { rows } = await c.query(
           `INSERT INTO form_types (code, name, short_name, description, icon, period, subject_label, header_fields, fix_hours,
-                                   photo_required, filler_label, verifier_label, doc_no, sort_order, item_layout, wa_all)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+                                   photo_required, filler_label, verifier_label, doc_no, sort_order, item_layout, wa_all, measure_photo)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
           [
             t.code, t.name, t.short_name, t.description ?? null, t.icon ?? 'list', t.period ?? 'none', t.subject_label ?? 'Unit',
             JSON.stringify(t.header_fields ?? []), t.fix_hours ?? 24, PHOTO_ON_FINDING || (t.photo_required ?? true), t.filler_label ?? 'Pelaksana',
             t.verifier_label ?? 'Pengawas', t.doc_no ?? null, t.sort_order ?? 0, t.item_layout ?? 'default',
             // bawaan: setiap isian dikabarkan ke WhatsApp, kecuali form per shift / harian (hanya temuan)
             t.wa_all ?? !['shift', 'day'].includes(t.period ?? 'none'),
+            t.measure_photo ?? false,
           ],
         );
         const typeId = rows[0].id;
@@ -103,8 +104,8 @@ export async function seedForms(log = console.log, list = FORM_SEED) {
           const sid = siteId[s.site];
           if (!sid) continue;
           const sub = await c.query(
-            `INSERT INTO form_subjects (form_type_id, site_id, name, detail, sort_order) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-            [typeId, sid, s.name, s.detail ?? null, sOrder],
+            `INSERT INTO form_subjects (form_type_id, site_id, name, detail, sort_order, own_only) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+            [typeId, sid, s.name, s.detail ?? null, sOrder, s.own_only ?? false],
           );
           await insertSections(c, typeId, sub.rows[0].id, s.sections ?? [], t.photo_required ?? true);
         }

@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { query, tx } from './db.js';
 import { addSubjectsOnce, seedForms } from './forms/bootstrap.js';
-import { AMPERE_SITES_2026_12, MOTOR_TERMINAL_2026_12, METAL_SRN_2026_12, PANEL_BMO, SAFETY_AREAS_2026_12, TRAFO_JALUR_2026_12 } from './forms/seed.js';
+import { AMPERE_SMO_2026_12, METAL_SMO_2026_12, SAFETY_SMO_2026_12 } from './forms/sambarata.js';
+import { AMPERE_SITES_2026_12, GROUNDING_SMO_2026_12, MOTOR_TERMINAL_2026_12, METAL_SRN_2026_12, PANEL_BMO, SAFETY_AREAS_2026_12, TRAFO_JALUR_2026_12 } from './forms/seed.js';
 import { addToolsFromPdf } from './forms/tools.js';
 import { upgradeWeighbridgeLoadCells } from './forms/weighbridge.js';
 import { migrate } from './migrate.js';
@@ -255,6 +256,11 @@ export async function bootstrap(log = console.log) {
   await addSubjectsOnce('_upgrade_safety_area_2026_12', 'safety_device', SAFETY_AREAS_2026_12, log);
   // metal catcher / detector Suaran (CV-12, 14, 15, 47, 49); butir 4 metal tester diurus sql/027
   await addSubjectsOnce('_upgrade_metal_srn_2026_12', 'metal_catcher', METAL_SRN_2026_12, log);
+  // Sambarata dari form kertas; objek arus motor lama ("Sambarata") diurus sql/029
+  await addSubjectsOnce('_upgrade_smo_2026_12_safety', 'safety_device', SAFETY_SMO_2026_12, log);
+  await addSubjectsOnce('_upgrade_smo_2026_12_metal', 'metal_catcher', METAL_SMO_2026_12, log);
+  await addSubjectsOnce('_upgrade_smo_2026_12_ampere', 'ampere', AMPERE_SMO_2026_12, log);
+  await addSubjectsOnce('_upgrade_smo_2026_12_grounding', 'grounding', GROUNDING_SMO_2026_12, log);
   // jembatan timbang Suaran: 14 load cell + pengecekan modul SSC tiap load cell (database yang form-nya sudah dimuat)
   await upgradeWeighbridgeLoadCells(log);
   await seedAdmin(log);

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { DraftAsk, DraftStatus } from '../components/Drafts';
 import { Icon } from '../components/Icon';
 import { SignaturePad } from '../components/SignaturePad';
 import { PhotoPicker } from '../components/Photos';
@@ -8,6 +9,7 @@ import { DangerCode, Empty, ErrorBox, Field, ResultChip, SectionTitle, Segmented
 import { ApiError, api, downloadFile } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { safeDel } from '../lib/cache';
+import { useDraft, type DraftPhotos, type DraftValue } from '../lib/draft';
 import { addDays, dayName, locationOf, modelOf, num, parseNum, segments, shiftLabel, shortDate, todayWita, unitTitle } from '../lib/format';
 import { useMeta, useOnline, useUnits } from '../lib/hooks';
 import { geoLabel, useGeolocation } from '../lib/geo';
@@ -87,6 +89,7 @@ export function NewP2HPage() {
       mode="create"
       meta={meta.data}
       presetUnit={pre}
+      resume={sp.get('lanjut') === '1' && nonce === 0}
       onReset={() => {
         setNonce((n) => n + 1);
         window.scrollTo({ top: 0 });
@@ -125,12 +128,14 @@ function P2HFormBody({
   mode,
   meta,
   presetUnit,
+  resume,
   detail,
   onReset,
 }: {
   mode: 'create' | 'edit';
   meta: Meta;
   presetUnit?: number | null;
+  resume?: boolean;
   detail?: FormDetail;
   onReset?: () => void;
 }) {
@@ -145,7 +150,7 @@ function P2HFormBody({
   const geo = useGeolocation(mode === 'create');
   const geoInfo = geoLabel(geo);
 
-  // isi awal: dari P2H yang diubah, atau form KOSONG. Tidak ada draf lama yang dipulihkan (revisi 20 Okt 2026).
+  // isi awal: dari P2H yang diubah, atau form KOSONG (revisi 20 Okt 2026). Draft hanya masuk bila teknisi memilih Lanjutkan.
   const init = useMemo(
     () => (mode === 'edit' && detail ? fromDetail(meta, detail) : blankState(meta, presetUnit ?? null)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,6 +250,51 @@ function P2HFormBody({
     const result: ResultKind = aa ? 'stop_aa' : a ? 'temuan_a' : 'baik';
     return { done, total: items.length, aa, a, result };
   }, [items, st.answers]);
+
+  /* ---- draft otomatis di HP (hanya P2H baru), per unit ---- */
+  const draftValue = useMemo<DraftValue<Omit<FormState, 'signature'>> | null>(() => {
+    if (mode !== 'create' || !unit) return null;
+    const { signature: _sig, ...data } = st;
+    const answers: FormState['answers'] = {};
+    const photos: DraftPhotos = {};
+    for (const [id, a] of Object.entries(st.answers)) {
+      answers[Number(id)] = { ...a, photos: NO_PHOTOS };
+      if (a.photos.length) photos[Number(id)] = a.photos;
+    }
+    const typed = [st.hmStart, st.hmEnd, st.notes, ...Object.values(st.params).flatMap((p) => [p.idle, p.load])].some((v) => v.trim());
+    if (!Object.keys(answers).length && !typed) return null;
+    return {
+      title: unit.code,
+      form: 'P2H Genset',
+      path: `/p2h/baru?unit=${unit.id}&lanjut=1`,
+      when: `${shortDate(st.date)} · Shift ${shiftLabel(st.shift)}`,
+      done: summary.done,
+      total: summary.total,
+      data: { ...data, answers },
+      photos,
+    };
+  }, [mode, unit, st, summary]);
+  const draft = useDraft<Omit<FormState, 'signature'>>(
+    user?.id,
+    mode === 'create' && st.unitId ? `p2h:${st.unitId}` : null,
+    draftValue,
+    (d, photos) =>
+      setSt((s) => ({
+        ...s,
+        ...d,
+        signature: null,
+        answers: Object.fromEntries(Object.entries(d.answers).map(([id, a]) => [id, { ...a, photos: photos[Number(id)] ?? NO_PHOTOS }])),
+      })),
+    resume,
+  );
+  const startFresh = () => {
+    draft.discard();
+    setSt((s) => ({ ...blankState(meta, s.unitId), location: s.location, jobSite: s.jobSite }));
+  };
+  const clearUnit = () => {
+    draft.clear(); // isian ikut ke unit berikutnya
+    setSt((s) => ({ ...s, unitId: null, uuid: newUuid() }));
+  };
 
   /* ---- periksa isian ---- */
   const [errors, setErrors] = useState<{ key: string; msg: string }[]>([]);
@@ -360,6 +410,7 @@ function P2HFormBody({
         const r = await api.post<{ id: number; result: ResultKind; duplicate?: boolean }>('/api/p2h', payload, { timeout: 120_000 });
         if (payload.save_signature && payload.signature_png && user) setUser({ ...user, signature_png: payload.signature_png, has_signature: true });
         await invalidate();
+        draft.clear();
         setDone({ kind: 'sent', id: r.id, result: r.result });
       }
     } catch (err) {
@@ -371,6 +422,7 @@ function P2HFormBody({
           payload,
           label: `${unit?.code ?? 'P2H'} · Shift ${shiftLabel(st.shift)} · ${shortDate(st.date)}`,
         });
+        draft.clear();
         setDone({ kind: 'queued', result: summary.result });
       } else if (err instanceof ApiError) {
         const existing = (err.details as { existing_form_id?: number } | undefined)?.existing_form_id ?? null;
@@ -410,6 +462,7 @@ function P2HFormBody({
           <Icon name="x" size={16} /> Batal
         </Link>
       </header>
+      <DraftStatus savedAt={draft.savedAt} failed={draft.failed} />
 
       {!online && (
         <div className="banner banner--warn" role="status">
@@ -469,7 +522,7 @@ function P2HFormBody({
             <div className="muted">{[detail!.form.unit_brand, detail!.form.unit_model].filter(Boolean).join(' ')} · {detail!.form.site_name}</div>
           </div>
         ) : (
-          <UnitPicker units={units} loading={unitsQ.isLoading} sites={meta.sites} selected={unit} onPick={(u) => set('unitId', u.id)} onClear={() => set('unitId', null)} siteId={user?.site_id ?? null} />
+          <UnitPicker units={units} loading={unitsQ.isLoading} sites={meta.sites} selected={unit} onPick={(u) => set('unitId', u.id)} onClear={clearUnit} siteId={user?.site_id ?? null} />
         )}
         {unit && <UnitDocs unit={unit} />}
         {mode === 'create' && geoInfo.text && (
@@ -503,6 +556,7 @@ function P2HFormBody({
           </div>
         )}
       </section>
+      {draft.found && <DraftAsk draft={draft.found} onResume={draft.resume} onDiscard={startFresh} />}
 
       {/* ---------- 2. data shift ---------- */}
       <section className="fcard">

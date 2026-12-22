@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { DraftList } from '../components/Drafts';
 import { Icon, type IconName } from '../components/Icon';
 import { Empty, ErrorBox, PageHead, Spinner } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -24,6 +25,7 @@ export default function LauncherPage() {
     <div className="page">
       <PageHead eyebrow={`${greet}, ${user?.name?.split(' ')[0] ?? ''}`} title="Pilih form" />
       <p className="muted lintro">Semua pemeriksaan dalam satu aplikasi. Pilih form yang mau diisi atau dipantau.</p>
+      <DraftList />
 
       <ul className="lcards">
         {gensetOk && (

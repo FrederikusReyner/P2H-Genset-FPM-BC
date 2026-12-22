@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { DraftAsk, DraftStatus } from '../../components/Drafts';
 import { Icon } from '../../components/Icon';
 import { PhotoPicker } from '../../components/Photos';
 import { SignaturePad } from '../../components/SignaturePad';
@@ -8,6 +9,7 @@ import { Empty, ErrorBox, Field, SectionTitle, Segmented, Spinner } from '../../
 import { ApiError, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { addDays, dayName, parseNum, shiftLabel, shortDate, todayWita } from '../../lib/format';
+import { useDraft, type DraftPhotos, type DraftValue } from '../../lib/draft';
 import { geoLabel, useGeolocation } from '../../lib/geo';
 import { enqueue } from '../../lib/outbox';
 import { FORM_PHOTO_BASE, RESULT_TEXT, formPath, limitText, useFormChecklist, useFormOverview , lowerFirst } from '../../lib/forms';
@@ -87,6 +89,7 @@ export function NewFormPage() {
       code={code}
       ov={ov.data}
       presetSubject={Number(sp.get('subject')) || null}
+      resume={sp.get('lanjut') === '1' && nonce === 0}
       onAgain={() => {
         setNonce((n) => n + 1);
         window.scrollTo({ top: 0 });
@@ -113,7 +116,17 @@ export function EditFormPage() {
   return <FormBody code={code} ov={ov.data} detail={q.data} />;
 }
 
-function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; ov: FormOverview; presetSubject?: number | null; detail?: FormRecordDetail; onAgain?: () => void }) {
+/** Isi draft: semua isian kecuali foto (disimpan terpisah) dan tanda tangan (selalu dibubuhkan saat mengirim). */
+interface FormDraft {
+  uuid: string;
+  date: string;
+  shift: 1 | 2;
+  header: Record<string, string>;
+  notes: string;
+  answers: Record<number, Ans>;
+}
+
+function FormBody({ code, ov, presetSubject, resume, detail, onAgain }: { code: string; ov: FormOverview; presetSubject?: number | null; resume?: boolean; detail?: FormRecordDetail; onAgain?: () => void }) {
   const { user, setUser } = useAuth();
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -127,7 +140,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
   const sections: FormSection[] = useMemo(() => (cl.data?.sections ?? []).filter((s) => s.items.length), [cl.data]);
   const items = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 
-  const [uuid] = useState(newUuid);
+  const [uuid, setUuid] = useState(newUuid);
   // lokasi HP saat form diisi, untuk koordinat laporan hazard ke BEATS (hanya saat mengisi baru)
   const geo = useGeolocation(!edit);
   const geoInfo = geoLabel(geo);
@@ -148,7 +161,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
   // data objek dari pemeriksaan terakhir (mis. model / merk generator) diisi otomatis; angka & tanggal tidak
   useEffect(() => {
     if (edit || !cl.data?.last_header) return;
-    const keep = t.header_fields.filter((f) => f.type === 'text' || f.type === 'select');
+    const keep = t.header_fields.filter((f) => f.prefill ?? (f.type === 'text' || f.type === 'select'));
     const fill: Record<string, string> = {};
     for (const f of keep) {
       const v = cl.data.last_header[f.key];
@@ -211,6 +224,59 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
     return { done, need, stop, fix, result, filled, total: items.length };
   }, [items, answers]);
 
+  /* ---- draft otomatis di HP (hanya isian baru) ---- */
+  const draftValue = useMemo<DraftValue<FormDraft> | null>(() => {
+    if (edit || !subject || !items.length) return null;
+    const mine: Record<number, Ans> = {};
+    const photos: DraftPhotos = {};
+    for (const it of items) {
+      const a = answers[it.id];
+      if (!a || !(a.c || a.value || a.note || a.photos.length || Object.values(a.values).some(Boolean))) continue;
+      mine[it.id] = { ...a, photos: [] };
+      if (a.photos.length) photos[it.id] = a.photos;
+    }
+    const ownHeader = Object.entries(header).some(([k, v]) => v.trim() && !prefilled.includes(k));
+    if (!Object.keys(mine).length && !notes.trim() && !ownHeader) return null;
+    return {
+      title: subject.name,
+      form: t.short_name,
+      path: formPath(code, `/baru?subject=${subject.id}&lanjut=1`),
+      when: [shortDate(date), t.period === 'shift' ? `Shift ${shiftLabel(shift)}` : ''].filter(Boolean).join(' · '),
+      done: summary.filled,
+      total: summary.total,
+      data: { uuid, date, shift, header, notes, answers: mine },
+      photos,
+    };
+  }, [edit, subject, items, answers, header, prefilled, notes, t, code, date, shift, summary, uuid]);
+  const draft = useDraft<FormDraft>(
+    user?.id,
+    !edit && subjectId ? `form:${code}:${subjectId}` : null,
+    draftValue,
+    (d, photos) => {
+      setUuid(d.uuid);
+      setDate(d.date);
+      setShift(d.shift);
+      setHeader(d.header);
+      setPrefilled([]);
+      setNotes(d.notes);
+      setAnswers(Object.fromEntries(Object.entries(d.answers).map(([id, a]) => [id, { ...EMPTY, ...a, photos: photos[Number(id)] ?? [] }])));
+    },
+    resume,
+  );
+  const startFresh = () => {
+    draft.discard();
+    setUuid(newUuid());
+    setAnswers({});
+    setNotes('');
+    setHeader((h) => Object.fromEntries(Object.entries(h).filter(([k]) => prefilled.includes(k))));
+  };
+  const changeSubject = () => {
+    // butir khusus objek ini: draftnya dibiarkan. Butir umum: isiannya ikut ke objek berikutnya, jadi draftnya dihapus.
+    if (!subject?.own_items) draft.clear();
+    setUuid(newUuid()); // objek lain = isian lain; uuid yang sama akan dianggap server sebagai kiriman ulang
+    setSubjectId(null);
+  };
+
   /* ---- periksa isian ---- */
   const [errors, setErrors] = useState<{ key: string; msg: string }[]>([]);
   const validate = useCallback(() => {
@@ -236,6 +302,8 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
       // butir ukur di luar batas = temuan: foto wajib (laporan hazard BEATS wajib berfoto)
       if (it.kind === 'measure' && it.severity !== 'note' && it.needs_photo && isBad(it, a) && (a?.photos.length ?? 0) + (a?.keep.length ?? 0) < 1) {
         e.push({ key, msg: `${it.text}: di luar batas, lampirkan foto (wajib).` });
+      } else if (t.measure_photo && it.kind === 'measure' && measureState(it, a).any && (a?.photos.length ?? 0) + (a?.keep.length ?? 0) < 1) {
+        e.push({ key, msg: `${it.text}: lampirkan foto hasil ukur (wajib).` });
       }
     }
     if (missing && firstMissing) e.push({ key: firstMissing, msg: `Masih ada ${missing} butir wajib yang belum diisi (ketuk untuk ke yang pertama).` });
@@ -284,7 +352,8 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
             ...(it.kind === 'measure' ? { values: Object.fromEntries(Object.entries(a.values).map(([k, v]) => [k, parseNum(v)])) } : {}),
             ...(it.kind === 'input' ? { value: a.value.trim() } : {}),
             note: a.note.trim() || null,
-            ...(bad ? { photos: a.photos, keep_photo_ids: a.keep, plan_date: a.plan || null } : {}),
+            ...(bad || (t.measure_photo && it.kind === 'measure') ? { photos: a.photos, keep_photo_ids: a.keep } : {}),
+            ...(bad ? { plan_date: a.plan || null } : {}),
           };
         }),
       notes: notes.trim() || null,
@@ -310,6 +379,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
         qc.invalidateQueries({ queryKey: ['form-record'] }),
         qc.invalidateQueries({ queryKey: ['form-checklist'] }),
       ]);
+      draft.clear();
       setDone({ id: r.id, result: r.result });
     } catch (err) {
       if (err instanceof ApiError && err.isTemporary && !edit) {
@@ -322,6 +392,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
           payload,
           label: [t.short_name, subject?.name, t.period === 'shift' ? `Shift ${shiftLabel(shift)}` : '', shortDate(date)].filter(Boolean).join(' · '),
         });
+        draft.clear();
         const stop = items.some((it) => it.severity === 'stop' && isBad(it, answers[it.id]));
         const finding = items.some((it) => it.severity !== 'note' && isBad(it, answers[it.id]));
         setDone({ queued: true, result: stop ? 'stop' : finding ? 'finding' : 'ok' });
@@ -394,6 +465,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
           <Icon name="x" size={16} /> Batal
         </Link>
       </header>
+      <DraftStatus savedAt={draft.savedAt} failed={draft.failed} />
 
       {photoErr && (
         <div className="banner banner--warn" role="alert">
@@ -442,7 +514,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
               <div className="muted">{[subject?.detail ?? detail?.record.subject_detail, subject?.site_name ?? detail?.record.site_name].filter(Boolean).join(' · ')}</div>
             </div>
             {!edit && (
-              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setSubjectId(null)}>
+              <button type="button" className="btn btn--sm btn--ghost" onClick={changeSubject}>
                 Ganti
               </button>
             )}
@@ -469,6 +541,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
           </p>
         )}
       </section>
+      {draft.found && <DraftAsk draft={draft.found} onResume={draft.resume} onDiscard={startFresh} />}
 
       {/* ---------- kepala form ---------- */}
       <section className="fcard">
@@ -501,6 +574,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
               value={header[f.key] ?? ''}
               prefilled={prefilled.includes(f.key)}
               error={errors.find((e) => e.key === `h-${f.key}`)?.msg}
+              warn={f.key === 'kalibrasi_exp' && !!header[f.key] && header[f.key] < date ? 'Kalibrasi sudah lewat pada tanggal pengukuran.' : undefined}
               onChange={(v) => setHeader((h) => ({ ...h, [f.key]: v }))}
             />
           ))}
@@ -537,6 +611,7 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
                 <ItemRow
                   key={it.id}
                   it={it}
+                  evidence={!!t.measure_photo && it.kind === 'measure'}
                   a={answers[it.id]}
                   photoBusy={photoBusy === it.id}
                   invalid={errors.some((e) => e.key === `item-${it.id}`)}
@@ -617,9 +692,9 @@ function FormBody({ code, ov, presetSubject, detail, onAgain }: { code: string; 
 
 /* ---------- isian kepala form ---------- */
 
-function HeaderInput({ f, value, prefilled, error, onChange }: { f: HeaderField; value: string; prefilled: boolean; error?: string; onChange: (v: string) => void }) {
+function HeaderInput({ f, value, prefilled, error, warn, onChange }: { f: HeaderField; value: string; prefilled: boolean; error?: string; warn?: string; onChange: (v: string) => void }) {
   const id = `h-${f.key}`;
-  const hint = prefilled ? 'Diisi dari pemeriksaan terakhir, ubah bila berbeda.' : f.unit ? `dalam ${f.unit}` : undefined;
+  const hint = warn ? warn : prefilled ? 'Diisi dari pemeriksaan terakhir, ubah bila berbeda.' : f.unit ? `dalam ${f.unit}` : undefined;
   return (
     <Field label={f.label} htmlFor={id} hint={hint} error={error} className={f.type === 'textarea' ? 'field--wide' : ''}>
       {f.type === 'select' ? (
@@ -646,6 +721,7 @@ function HeaderInput({ f, value, prefilled, error, onChange }: { f: HeaderField;
 
 const ItemRow = memo(function ItemRow({
   it,
+  evidence,
   a,
   photoBusy,
   invalid,
@@ -653,6 +729,8 @@ const ItemRow = memo(function ItemRow({
   onAddPhotos,
 }: {
   it: FormItem;
+  /** hasil ukur wajib foto sebagai bukti, juga bila dalam batas */
+  evidence: boolean;
   a: Ans | undefined;
   photoBusy: boolean;
   invalid: boolean;
@@ -664,6 +742,23 @@ const ItemRow = memo(function ItemRow({
   const bad = it.kind === 'check' ? ans.c === 'bad' : !!ms?.out;
   const fields = it.fields.length ? it.fields : [{ key: 'v', label: 'Hasil' }];
   const limit = limitText(it.min_value, it.max_value, it.unit);
+  const mustPhoto = evidence || (it.needs_photo && (it.kind === 'check' || it.severity !== 'note'));
+  const picker = (
+    <PhotoPicker
+      title={evidence ? 'Foto hasil ukur' : undefined}
+      photos={ans.photos}
+      kept={ans.keep}
+      max={MAX_PHOTOS}
+      busy={photoBusy}
+      base={FORM_PHOTO_BASE}
+      required={mustPhoto}
+      invalid={invalid && mustPhoto && ans.photos.length + ans.keep.length === 0}
+      label={it.text}
+      onAdd={(files) => onAddPhotos(it.id, files)}
+      onRemoveNew={(i) => onPatch(it.id, { photos: ans.photos.filter((_, j) => j !== i) })}
+      onRemoveKept={(pid) => onPatch(it.id, { keep: ans.keep.filter((x) => x !== pid) })}
+    />
+  );
   return (
     <li className={`crow ${bad ? 'crow--bad' : ''} ${ans.c === 'good' ? 'crow--ok' : ''} ${invalid ? 'crow--invalid' : ''}`} data-key={`item-${it.id}`}>
       <div className="crow__top">
@@ -749,21 +844,10 @@ const ItemRow = memo(function ItemRow({
               <input className="input input--auto" type="date" value={ans.plan} min={todayWita()} onChange={(e) => onPatch(it.id, { plan: e.target.value })} />
             </label>
           )}
-          <PhotoPicker
-            photos={ans.photos}
-            kept={ans.keep}
-            max={MAX_PHOTOS}
-            busy={photoBusy}
-            base={FORM_PHOTO_BASE}
-            required={it.needs_photo && (it.kind === 'check' || it.severity !== 'note')}
-            invalid={invalid && it.needs_photo && (it.kind === 'check' || it.severity !== 'note') && ans.photos.length + ans.keep.length === 0}
-            label={it.text}
-            onAdd={(files) => onAddPhotos(it.id, files)}
-            onRemoveNew={(i) => onPatch(it.id, { photos: ans.photos.filter((_, j) => j !== i) })}
-            onRemoveKept={(pid) => onPatch(it.id, { keep: ans.keep.filter((x) => x !== pid) })}
-          />
+          {picker}
         </div>
       )}
+      {!bad && evidence && ms?.any && <div className="crow__bad">{picker}</div>}
     </li>
   );
 });

@@ -414,6 +414,8 @@ export interface HeaderField {
   type: 'text' | 'number' | 'date' | 'select' | 'textarea';
   options?: string[];
   unit?: string;
+  /** isi otomatis dari pemeriksaan terakhir (bawaan: teks & pilihan ya, tanggal & angka tidak) */
+  prefill?: boolean;
 }
 
 export interface FormTypeSummary {
@@ -458,6 +460,18 @@ export interface FormType {
   wa_group_name?: string | null;
   /** 'tools' = butir berupa alat (nama, model / type / P/N, merek, jumlah, satuan) */
   item_layout?: 'default' | 'tools';
+  /** setiap hasil ukur wajib foto sebagai bukti, juga yang dalam batas (grounding) */
+  measure_photo?: boolean;
+}
+
+/** Data teknis instalasi per titik ukur (form grounding), dicetak di laporan. */
+export interface TechAttrs {
+  jenis?: string | null;
+  air_terminal?: string | null;
+  down_conductor?: string | null;
+  elektroda?: string | null;
+  /** area perlindungan, mis. radius 110 m */
+  proteksi?: string | null;
 }
 
 /** Data alat pada butir form tools. Keterangan (spec) disusun dari sini. */
@@ -515,7 +529,7 @@ export interface FormItem {
   required: boolean;
   needs_photo: boolean;
   is_active: boolean;
-  attrs?: ToolAttrs | null;
+  attrs?: (ToolAttrs & { tech?: TechAttrs }) | null;
 }
 
 export interface FormSection {

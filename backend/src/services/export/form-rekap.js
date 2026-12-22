@@ -17,7 +17,7 @@ const LIMITS = { xlsx: { records: 20000, findings: 20000 }, doc: { records: 2000
 const RESULT = { ok: 'Baik', finding: 'Ada temuan', stop: 'STOP' };
 const RESULT_COLOR = { ok: COLOR.ok, finding: COLOR.warn, stop: COLOR.stop };
 const SEVERITY = { stop: 'STOP', fix: 'Perbaiki', note: 'Dicatat' };
-const VALUE_LABEL = { v: 'Hasil', k_r: 'Kosong R', k_s: 'Kosong S', k_t: 'Kosong T', m_r: 'Muatan R', m_s: 'Muatan S', m_t: 'Muatan T' };
+const VALUE_LABEL = { v: 'Hasil', k_r: 'Kosong R', k_s: 'Kosong S', k_t: 'Kosong T', m_r: 'Muatan R', m_s: 'Muatan S', m_t: 'Muatan T', vsd_a: 'Arus VSD (A)', vsd_hz: 'Frekuensi VSD (Hz)' };
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '-');
 const pctN = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const tone = (p) => (p >= 100 ? COLOR.ok : p >= 50 ? COLOR.warn : COLOR.stop);

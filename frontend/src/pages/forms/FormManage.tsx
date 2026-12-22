@@ -19,7 +19,7 @@ import {
   useFormOverview,
 } from '../../lib/forms';
 import { useToast } from '../../lib/toast';
-import type { FormItem, FormItemKind, FormPeriod, FormSection, FormSeverity, FormSubject, FormType, ToolAttrs } from '../../lib/types';
+import type { FormItem, FormItemKind, FormPeriod, FormSection, FormSeverity, FormSubject, FormType, TechAttrs, ToolAttrs } from '../../lib/types';
 import { SiteChips, useFormSite } from './SiteChips';
 
 /** Kelola (admin): pengaturan form, objek yang diperiksa, dan daftar butir cek. */
@@ -84,6 +84,7 @@ function TypeSettings({ t }: { t: FormType }) {
     wa_findings: t.wa_findings,
     wa_verify: t.wa_verify,
     wa_all: !!t.wa_all,
+    measure_photo: !!t.measure_photo,
   });
   const [busy, setBusy] = useState(false);
   const save = async () => {
@@ -133,6 +134,12 @@ function TypeSettings({ t }: { t: FormType }) {
           <label className="check">
             <input type="checkbox" checked={v.is_active} onChange={(e) => setV({ ...v, is_active: e.target.checked })} />
             <span>Form ini dipakai (tampil di layar pilih form)</span>
+          </label>
+        </Field>
+        <Field label="Foto hasil ukur" className="field--wide">
+          <label className="check">
+            <input type="checkbox" checked={v.measure_photo} onChange={(e) => setV({ ...v, measure_photo: e.target.checked })} />
+            <span>Setiap hasil ukur wajib difoto, juga yang dalam batas</span>
           </label>
         </Field>
         <Field label="Kabar ke grup WhatsApp" className="field--wide" hint="Hanya bila WhatsApp sudah ditautkan di Pengaturan.">
@@ -669,6 +676,10 @@ function SectionSheet({ code, target, subjectId, onClose }: { code: string; targ
 
 const FIELD_PRESETS: Record<string, { key: string; label: string }[]> = {
   single: [{ key: 'v', label: 'Hasil' }],
+  vsd: [
+    { key: 'vsd_a', label: 'Arus VSD (A)' },
+    { key: 'vsd_hz', label: 'Frekuensi VSD (Hz)' },
+  ],
   rst: [
     { key: 'r', label: 'R' },
     { key: 's', label: 'S' },
@@ -760,6 +771,14 @@ function ToolFields({ v, set }: { v: ToolForm; set: (v: ToolForm) => void }) {
   );
 }
 
+const TECH_FIELDS: { key: keyof TechAttrs; label: string; hint: string }[] = [
+  { key: 'jenis', label: 'Jenis / sistem', hint: 'mis. Konvensional, Franklin' },
+  { key: 'air_terminal', label: 'Air terminal', hint: 'mis. Batang tembaga' },
+  { key: 'down_conductor', label: 'Down conductor', hint: 'mis. BCC 70 mm2' },
+  { key: 'elektroda', label: 'Elektroda bumi', hint: 'mis. Rod tembaga' },
+  { key: 'proteksi', label: 'Area perlindungan', hint: 'mis. Radius 110 m' },
+];
+
 function ItemSheet({
   code,
   t,
@@ -779,6 +798,7 @@ function ItemSheet({
   const toast = useToast();
   const isTools = t.item_layout === 'tools';
   const [tool, setTool] = useState<ToolForm>(NO_TOOL);
+  const [tech, setTech] = useState<TechAttrs>({});
   const blank = {
     section_id: 0,
     label: '',
@@ -837,9 +857,12 @@ function ItemSheet({
             label: isTools ? nextNo : String(target.section.items.length + 1),
           },
     );
+    setTech(it?.attrs?.tech ?? {});
     setTool(it ? toolForm(toolAttrs(it)) : { ...NO_TOOL, qty: isTools ? '1' : '', qty_unit: isTools ? 'Pcs' : '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
+  // data teknis instalasi per titik ukur, dicetak di laporan grounding
+  const hasTech = code === 'grounding' && v.kind === 'measure';
   const toolPreview = isTools ? toolSpec(toolBody(tool)) : '';
   const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')));
   const save = async () => {
@@ -870,6 +893,7 @@ function ItemSheet({
       is_active: v.is_active,
       // alat: keterangan disusun server dari model / merek / jumlah / satuan
       ...(isTools ? { attrs: toolBody(tool) } : {}),
+      ...(hasTech ? { tech } : {}),
     };
     try {
       if (target?.item) await api.put(`/api/forms/${code}/items/${target.item.id}`, body);
@@ -932,6 +956,15 @@ function ItemSheet({
             <input id="isp" className="input" value={v.spec} maxLength={200} onChange={(e) => setV({ ...v, spec: e.target.value })} />
           </Field>
         )}
+        {hasTech && (
+          <div className="grid2">
+            {TECH_FIELDS.map((f) => (
+              <Field key={f.key} label={f.label} htmlFor={`tc-${f.key}`} hint={f.hint}>
+                <input id={`tc-${f.key}`} className="input" value={tech[f.key] ?? ''} maxLength={80} onChange={(e) => setTech({ ...tech, [f.key]: e.target.value })} />
+              </Field>
+            ))}
+          </div>
+        )}
         <Field label="Jenis isian">
           <Segmented
             label="Jenis isian"
@@ -967,6 +1000,7 @@ function ItemSheet({
                   { value: 'single', label: 'Satu nilai' },
                   { value: 'rst', label: 'R / S / T' },
                   { value: 'rst2', label: 'R S T kosongan & muatan' },
+                  { value: 'vsd', label: 'Arus & frekuensi VSD' },
                 ]}
               />
             </Field>

@@ -11,6 +11,7 @@
  * Dimuat sekali saat server pertama kali hidup. Setelah itu admin mengubahnya dari aplikasi (Kelola).
  */
 
+import { AMPERE_SMO_2026_12, METAL_SMO_2026_12, SAFETY_SMO_2026_12, groundingSmo } from './sambarata.js';
 import { cleanAttrs, toolSpec } from './tools.js';
 
 /** butir cek singkat */
@@ -209,8 +210,8 @@ export const MOTOR_JALUR_2026_12 = [
 ];
 /** Satu baris per motor fisik: "PC-03" 2 motor -> "PC-03 Motor 1", "PC-03 Motor 2". */
 const motorsOf = (list) => list.flatMap(([name, kw, n = 1]) => (n > 1 ? Array.from({ length: n }, (_, i) => ({ name: `${name} Motor ${i + 1}`, kw })) : [{ name, kw }]));
-/** Objek per site untuk form pengukuran arus (bagian = beban / panel). */
-export const AMPERE_SITES_2026_12 = MOTOR_JALUR_2026_12.map(([site, siteName, groups]) => ({
+/** Objek per site untuk form pengukuran arus (bagian = beban / panel). Sambarata per lokasi dari form kertas: sambarata.js */
+export const AMPERE_SITES_2026_12 = MOTOR_JALUR_2026_12.filter(([site]) => site !== 'SMO').map(([site, siteName, groups]) => ({
   site,
   name: siteName,
   detail: 'Motor per beban / panel dari dokumen jalur distribusi power',
@@ -264,8 +265,9 @@ const AMPERE = {
         { title: 'Pompa', items: [motor('1', 'KM-23 Motor 1', 37, 71), motor('1', 'KM-23 Motor 2', 37, 71), motor('2', 'KM-30', 11, 23.4), motor('3', 'Pompa Becoal', null, null)] },
       ],
     },
-    // Lati, Binungan, Sambarata, Gurimbang
+    // Lati, Binungan, Gurimbang
     ...AMPERE_SITES_2026_12,
+    ...AMPERE_SMO_2026_12,
   ],
 };
 
@@ -402,7 +404,7 @@ const SAFETY = {
   sort_order: 4,
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [],
-  subjects: SAFETY_AREAS_2026_12,
+  subjects: [...SAFETY_AREAS_2026_12, ...SAFETY_SMO_2026_12],
 };
 
 /* ---------- Pengujian metal catcher / metal detector (form kertas Suaran F-FPM-01.01 & 01.02) ---------- */
@@ -443,10 +445,20 @@ const METAL = {
       items: METAL_TESTERS.map((t, i) => ({ label: String(i + 1), text: t, kind: 'check', severity: 'fix', good: 'OK', bad: 'NO', needs_photo: false })),
     },
   ],
-  subjects: METAL_SRN_2026_12,
+  subjects: [...METAL_SRN_2026_12, ...METAL_SMO_2026_12],
 };
 
 /* ---------- Pengukuran pentanahan (grounding) penyalur petir ---------- */
+const GROUNDING_POINTS = [
+  'CV-12', 'CV-13', 'Workshop FPM Km 28', 'Tower IT KM-28', 'Power House Km 30', 'Counter weight CV-18', 'Tower IT KM-30',
+  'BLC (CV-10)', 'Tower IT Office PBO', 'Tower Pos Dermaga', 'Penyalur petir Main tank no. 31', 'Penyalur petir Main tank no. 63A & 63B',
+  'Penyalur petir Main tank no. 68 & 69', 'Penyalur petir Main tank no. 70 & 71', 'Penyalur petir Main tank no. 74', 'Tower IT Jembatan timbang',
+  'Penyalur petir CV-50', 'Penyalur petir CV-47', 'Penyalur petir CV-48', 'Penyalur petir Lab Sucofindo', 'Penyalur petir PLTS',
+];
+const GROUNDING_NOTE = 'Besar tahanan dalam Ohm. Batas maksimum 5 Ohm (ubah di Kelola bila standarnya berbeda).';
+const VISUAL_NOTE = 'Periksa air terminal (bila ada), down conductor, elektroda bumi, dan sambungan / klem. Bila Rusak, tulis bagian yang rusak.';
+export const GROUNDING_SMO_2026_12 = groundingSmo(GROUNDING_NOTE, VISUAL_NOTE);
+// kepala form & bagian visual sama dengan sql/028 (server yang formnya sudah dimuat)
 const GROUNDING = {
   code: 'grounding',
   name: 'Pengukuran Pentanahan (Grounding) Penyalur Petir',
@@ -460,7 +472,17 @@ const GROUNDING = {
   filler_label: 'Electrician',
   verifier_label: 'Penanggung Jawab Area',
   sort_order: 7,
-  header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
+  measure_photo: true, // foto display earth tester tiap titik (evidence laporan)
+  header_fields: [
+    { key: 'no_catatan', label: 'No. laporan', type: 'text', prefill: false },
+    { key: 'alat', label: 'Earth tester (merk / tipe)', type: 'text' },
+    { key: 'alat_sn', label: 'Nomor seri earth tester', type: 'text' },
+    { key: 'kalibrasi_tgl', label: 'Tanggal kalibrasi', type: 'date', prefill: true },
+    { key: 'kalibrasi_exp', label: 'Kalibrasi berlaku sampai', type: 'date', prefill: true },
+    { key: 'metode', label: 'Metode ukur', type: 'select', options: ['3 titik', 'Clamp'] },
+    { key: 'cuaca', label: 'Cuaca', type: 'select', options: ['Cerah', 'Berawan', 'Hujan'], prefill: false },
+    { key: 'tanah', label: 'Kondisi tanah', type: 'select', options: ['Kering', 'Lembap', 'Basah'], prefill: false },
+  ],
   sections: [],
   subjects: [
     {
@@ -470,16 +492,17 @@ const GROUNDING = {
       sections: [
         {
           title: 'Titik grounding',
-          note: 'Besar tahanan dalam Ohm. Batas maksimum 5 Ohm (ubah di Kelola bila standarnya berbeda).',
-          items: [
-            'CV-12', 'CV-13', 'Workshop FPM Km 28', 'Tower IT KM-28', 'Power House Km 30', 'Counter weight CV-18', 'Tower IT KM-30',
-            'BLC (CV-10)', 'Tower IT Office PBO', 'Tower Pos Dermaga', 'Penyalur petir Main tank no. 31', 'Penyalur petir Main tank no. 63A & 63B',
-            'Penyalur petir Main tank no. 68 & 69', 'Penyalur petir Main tank no. 70 & 71', 'Penyalur petir Main tank no. 74', 'Tower IT Jembatan timbang',
-            'Penyalur petir CV-50', 'Penyalur petir CV-47', 'Penyalur petir CV-48', 'Penyalur petir Lab Sucofindo', 'Penyalur petir PLTS',
-          ].map((t, i) => ms(String(i + 1), t, 'Ohm', { spec: 'Titik A', max_value: 5, severity: 'fix', needs_photo: false })),
+          note: GROUNDING_NOTE,
+          items: GROUNDING_POINTS.map((t, i) => ms(String(i + 1), t, 'Ohm', { spec: 'Titik A', max_value: 5, severity: 'fix', needs_photo: false })),
+        },
+        {
+          title: 'Pemeriksaan visual',
+          note: VISUAL_NOTE,
+          items: GROUNDING_POINTS.map((t, i) => ck(String(i + 1), t, { severity: 'fix', good: 'Baik', bad: 'Rusak' })),
         },
       ],
     },
+    ...GROUNDING_SMO_2026_12,
   ],
 };
 

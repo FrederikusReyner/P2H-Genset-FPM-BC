@@ -604,3 +604,26 @@
   gap: 10px;
   align-items: flex-start;
 }
+
+/* ---------- draft isian yang belum selesai ---------- */
+.draftask ~ * {
+  display: none; /* sisa form baru tampil setelah memilih Lanjutkan / mulai baru */
+}
+.draftask p {
+  margin: 0;
+}
+.drafts {
+  margin-bottom: 16px;
+}
+.drafts__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.drafts__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line, #ddd);
+}

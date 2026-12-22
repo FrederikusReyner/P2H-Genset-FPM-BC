@@ -11,6 +11,7 @@ import { queueHazardsForRecord } from '../services/beats.js';
 import { notifyFixed, notifyRecord, notifyShiftActivity, notifyVerified } from '../services/form-notify.js';
 import { getSettings } from '../services/settings.js';
 import { listGroups } from '../services/wa-gateway.js';
+import { FORM_REPORT } from '../services/export/grounding-report.js';
 import { formStats } from '../forms/stats.js';
 import { cleanAttrs, toolSpec } from '../forms/tools.js';
 import { plain } from '../text.js';
@@ -66,7 +67,7 @@ const inScope = (user, siteId) => {
 };
 
 const TYPE_COLS = `id, code, name, short_name, description, icon, period, subject_label, header_fields, fix_hours, photo_required,
-  filler_label, verifier_label, doc_no, is_active, sort_order, wa_findings, wa_verify, wa_all, wa_group_id, wa_group_name, item_layout`;
+  filler_label, verifier_label, doc_no, is_active, sort_order, wa_findings, wa_verify, wa_all, wa_group_id, wa_group_name, item_layout, measure_photo`;
 
 async function getType(code, db = { query }) {
   const { rows } = await db.query(`SELECT ${TYPE_COLS} FROM form_types WHERE code = $1`, [String(code)]);
@@ -94,12 +95,12 @@ function currentPeriod(period, settings) {
 const ITEM_COLS = `id, section_id, sort_order, label, text, spec, kind, severity, good_label, bad_label, input_type, fields, unit,
   min_value, max_value, required, needs_photo, is_active, attrs`;
 
-/** Daftar cek untuk satu objek: bagian umum + bagian khusus objek itu. */
+/** Daftar cek untuk satu objek: bagian umum + bagian khusus objek itu (own_only: bagian khususnya saja). */
 async function loadChecklist(db, typeId, subjectId, { all = false } = {}) {
   const secs = (
     await db.query(
       `SELECT id, subject_id, title, note, sort_order FROM form_sections
-        WHERE form_type_id = $1 AND (subject_id IS NULL OR subject_id = $2)
+        WHERE form_type_id = $1 AND (subject_id = $2 OR (subject_id IS NULL AND NOT EXISTS (SELECT 1 FROM form_subjects o WHERE o.id = $2 AND o.own_only)))
         ORDER BY (subject_id IS NOT NULL), sort_order, id`,
       [typeId, subjectId ?? null],
     )
@@ -239,7 +240,9 @@ async function prepareAnswers(db, type, subjectId, answersIn, existing = new Map
     }
     let files = [];
     let keepIds = [];
-    if (condition === 'bad') {
+    // form dengan measure_photo (grounding): setiap hasil ukur wajib foto display alat sebagai bukti, juga yang dalam batas
+    const evidence = type.measure_photo && it.kind === 'measure' && !!values;
+    if (condition === 'bad' || evidence) {
       const mine = existing.get(it.id) ?? new Set();
       keepIds = [...new Set(a.keep_photo_ids ?? [])].filter((id) => mine.has(id));
       files = (a.photos ?? []).map((p) => decodePhoto(p, `Foto butir "${name}"`));
@@ -247,6 +250,9 @@ async function prepareAnswers(db, type, subjectId, answersIn, existing = new Map
       if ((it.kind === 'check' || isFinding) && it.needs_photo && keepIds.length + files.length < 1) {
         const what = it.kind === 'check' ? `ditandai ${it.bad_label}` : 'di luar batas';
         throw new AppError(422, 'photo_required', `Butir "${name}" ${what}: foto wajib dilampirkan.`, { item_id: it.id });
+      }
+      if (evidence && keepIds.length + files.length < 1) {
+        throw new AppError(422, 'photo_required', `Butir "${name}": foto hasil ukur wajib dilampirkan.`, { item_id: it.id });
       }
       if (keepIds.length + files.length > MAX_PHOTOS_PER_ITEM) throw unprocessable(`Butir "${name}": maksimal ${MAX_PHOTOS_PER_ITEM} foto.`);
       newBytes += files.reduce((n, f) => n + f.buffer.length, 0);
@@ -551,6 +557,18 @@ r.get('/:code/records/:id', async (req, res) => {
   const d = await loadRecord(t, idParam(req));
   if (!d || !inScope(req.user, d.record.site_id)) throw notFound('Data tidak ditemukan.');
   res.json({ type: t, ...d, permissions: permissionsFor(req.user, d.record) });
+});
+
+/** Tiket unduhan laporan satu isian (PDF / Word), untuk form yang punya format laporan (grounding). */
+r.post('/:code/records/:id/report', async (req, res) => {
+  const t = await getType(req.params.code);
+  const id = idParam(req);
+  const { format } = parse(z.object({ format: z.enum(['pdf', 'docx']) }), req.body);
+  if (!FORM_REPORT[t.code]) throw notFound('Form ini belum punya format laporan.');
+  const rec = (await query('SELECT site_id FROM form_records WHERE id = $1 AND form_type_id = $2', [id, t.id])).rows[0];
+  if (!rec || !inScope(req.user, rec.site_id)) throw notFound('Data tidak ditemukan.');
+  const token = jwt.sign({ typ: 'export', kind: 'form_report', code: t.code, format, id, uid: req.user.id }, config.jwtSecret, { expiresIn: '3m' });
+  res.json({ path: `/api/exports/file?t=${encodeURIComponent(token)}` });
 });
 
 /* =====================================================================
@@ -897,6 +915,7 @@ const TypeIn = z.object({
   wa_findings: z.boolean().optional(),
   wa_verify: z.boolean().optional(),
   wa_all: z.boolean().optional(),
+  measure_photo: z.boolean().optional(),
 });
 
 r.put('/:code', requireRole('admin'), async (req, res) => {
@@ -961,6 +980,7 @@ r.post('/:code/subjects', requireRole('admin'), async (req, res) => {
     if (!ins.rowCount) throw conflict(`${t.subject_label} "${b.name}" sudah ada di site itu.`);
     const sid = ins.rows[0].id;
     if (b.copy_from) {
+      await c.query('UPDATE form_subjects SET own_only = o.own_only FROM form_subjects o WHERE form_subjects.id = $1 AND o.id = $2 AND o.form_type_id = $3', [sid, b.copy_from, t.id]);
       const secs = (await c.query('SELECT * FROM form_sections WHERE form_type_id = $1 AND subject_id = $2 ORDER BY sort_order, id', [t.id, b.copy_from])).rows;
       for (const s of secs) {
         const ns = await c.query('INSERT INTO form_sections (form_type_id, subject_id, title, note, sort_order) VALUES ($1,$2,$3,$4,$5) RETURNING id', [
@@ -1079,6 +1099,17 @@ const ItemIn = z.object({
   needs_photo: z.boolean().default(true),
   is_active: z.boolean().default(true),
   attrs: AttrsIn,
+  // data teknis instalasi per titik (form grounding), dicetak di laporan
+  tech: z
+    .object({
+      jenis: z.string().trim().max(80).nullable().optional(),
+      air_terminal: z.string().trim().max(80).nullable().optional(),
+      down_conductor: z.string().trim().max(80).nullable().optional(),
+      elektroda: z.string().trim().max(80).nullable().optional(),
+      proteksi: z.string().trim().max(80).nullable().optional(),
+    })
+    .nullable()
+    .optional(),
 });
 
 /** prevAttrs: data alat lama, dipakai bila kiriman tidak membawa attrs (mis. hanya geser urutan). */
@@ -1087,7 +1118,8 @@ function itemValues(b, prevAttrs = null) {
   if (new Set(fields.map((f) => f.key)).size !== fields.length) throw unprocessable('Kode kolom ukur tidak boleh sama.');
   if (b.min_value != null && b.max_value != null && b.min_value > b.max_value) throw unprocessable('Batas minimum lebih besar dari batas maksimum.');
   // butir alat: keterangan disusun dari model / merek / jumlah supaya seragam
-  const attrs = b.attrs !== undefined ? cleanAttrs(b.attrs) : prevAttrs;
+  let attrs = b.attrs !== undefined ? cleanAttrs(b.attrs) : prevAttrs;
+  if (b.tech !== undefined) attrs = Object.values(b.tech ?? {}).some(Boolean) ? { ...attrs, tech: b.tech } : null;
   const spec = b.attrs !== undefined ? toolSpec(attrs) : b.spec || null;
   return [
     b.label || null, b.text, spec, b.kind, b.kind === 'input' ? 'note' : b.severity, b.good_label, b.bad_label, b.input_type,

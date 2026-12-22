@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon';
 import { PhotoStrip } from '../../components/Photos';
 import { SignaturePad } from '../../components/SignaturePad';
 import { Confirm, ErrorBox, Sheet, Spinner } from '../../components/ui';
-import { ApiError, api } from '../../lib/api';
+import { ApiError, api, openTicket } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { FIX_LABEL, ago, dateTime, longDate, mediumDate, shiftLabel, span, todayWita } from '../../lib/format';
 import { FORM_PHOTO_BASE, RESULT_TEXT, RESULT_TONE, fmtNum, formPath, limitText } from '../../lib/forms';
@@ -40,6 +40,11 @@ export default function FormRecordPage() {
       nav(formPath(code, '/riwayat'), { replace: true });
     },
     onError: (e) => toast.push({ title: 'Gagal menghapus', body: e instanceof Error ? e.message : undefined, tone: 'danger' }),
+  });
+  // laporan siap cetak (form grounding): PDF / Word dari server
+  const report = useMutation({
+    mutationFn: (format: 'pdf' | 'docx') => openTicket(`/api/forms/${code}/records/${id}/report`, { format }),
+    onError: (e) => toast.push({ title: 'Gagal menyiapkan laporan', body: e instanceof Error ? e.message : undefined, tone: 'danger' }),
   });
   const unsign = useMutation({ mutationFn: () => api.del(`/api/forms/${code}/records/${id}/verify`), onSuccess: refresh });
 
@@ -107,9 +112,20 @@ export default function FormRecordPage() {
       </header>
 
       <div className="actionbar noprint">
-        <button type="button" className="btn btn--dark" onClick={() => window.print()}>
-          <Icon name="print" size={18} /> Cetak / PDF
-        </button>
+        {code === 'grounding' ? (
+          <>
+            <button type="button" className="btn btn--dark" onClick={() => report.mutate('pdf')} disabled={report.isPending}>
+              <Icon name="file" size={18} /> Laporan PDF
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => report.mutate('docx')} disabled={report.isPending}>
+              <Icon name="download" size={18} /> Laporan Word
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn--dark" onClick={() => window.print()}>
+            <Icon name="print" size={18} /> Cetak / PDF
+          </button>
+        )}
         {perm.can_edit && (
           <Link to={formPath(code, `/r/${r.id}/ubah`)} className="btn btn--ghost">
             <Icon name="pencil" size={18} /> Ubah
@@ -320,7 +336,7 @@ function MeasureValues({ a }: { a: FormAnswer }) {
     return n != null && ((a.min_value != null && n < a.min_value) || (a.max_value != null && n > a.max_value));
   };
   const labelOf = (k: string) =>
-    ({ v: 'Hasil', k_r: 'Kosong R', k_s: 'Kosong S', k_t: 'Kosong T', m_r: 'Muatan R', m_s: 'Muatan S', m_t: 'Muatan T' })[k] ?? k;
+    ({ v: 'Hasil', k_r: 'Kosong R', k_s: 'Kosong S', k_t: 'Kosong T', m_r: 'Muatan R', m_s: 'Muatan S', m_t: 'Muatan T', vsd_a: 'Arus VSD (A)', vsd_hz: 'Frekuensi VSD (Hz)' })[k] ?? k;
   return (
     <div className="mvals">
       {entries.map(([k, v]) => (

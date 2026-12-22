@@ -105,7 +105,9 @@ export function PhotoPicker({
   label,
   base,
   required = true,
+  title = 'Foto temuan',
 }: {
+  title?: string;
   base?: string;
   required?: boolean;
   photos: string[];
@@ -132,7 +134,7 @@ export function PhotoPicker({
     <div className={`pphotos ${invalid ? 'is-invalid' : ''}`}>
       <div className="pphotos__head">
         <span className="pphotos__title">
-          <Icon name="camera" size={16} /> Foto temuan {required ? <b className="stop-text">(wajib)</b> : <span className="muted">(boleh)</span>}
+          <Icon name="camera" size={16} /> {title} {required ? <b className="stop-text">(wajib)</b> : <span className="muted">(boleh)</span>}
         </span>
         <span className="small muted">
           {total}/{max}
@@ -169,7 +171,7 @@ export function PhotoPicker({
       </div>
       <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={pick} aria-label={`Ambil foto kamera: ${label}`} />
       <input ref={gal} type="file" accept="image/*" multiple hidden onChange={pick} aria-label={`Pilih foto dari galeri: ${label}`} />
-      {invalid && <div className="field__error">Lampirkan minimal 1 foto kerusakan supaya bisa dikirim.</div>}
+      {invalid && <div className="field__error">Lampirkan minimal 1 foto supaya bisa dikirim.</div>}
       {open !== null && <PhotoViewer items={all} start={open} label={label} base={base} onClose={() => setOpen(null)} />}
     </div>
   );

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { DraftList } from '../../components/Drafts';
 import { Icon } from '../../components/Icon';
 import { Empty, ErrorBox, PageHead, Spinner } from '../../components/ui';
 import { CAN_FILL, useAuth } from '../../lib/auth';
@@ -48,6 +49,7 @@ export default function FormHomePage() {
       </PageHead>
       <p className="muted lintro">{t.name}</p>
       <SiteChips value={site} onChange={setSite} counts={perSite} />
+      {canFill && <DraftList prefix={`form:${code}:`} />}
 
       <section className="kpis kpis--form">
         {period && (
