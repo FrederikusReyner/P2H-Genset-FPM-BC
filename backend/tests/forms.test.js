@@ -98,7 +98,7 @@ describe('Form digital serbaguna', () => {
     const r = await api('GET', '/api/forms');
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.items.map((t) => t.code), [
-      'p2h_lv', 'tools_monthly', 'ampere', 'safety_device', 'metal_catcher', 'grounding', 'weighbridge', 'trafo', 'oil_trap', 'panel', 'lcs', 'motor_terminal',
+      'p2h_lv', 'ampere', 'grounding', 'motor_terminal', 'safety_device', 'metal_catcher', 'weighbridge', 'trafo', 'panel', 'lcs', 'tools_monthly', 'oil_trap',
     ]);
     const period = Object.fromEntries(r.json.items.map((t) => [t.code, t.period]));
     assert.deepEqual(
@@ -214,7 +214,7 @@ describe('Form digital serbaguna', () => {
     assert.equal(g.subjects[0].name, 'Suaran - BMO 1');
     assert.equal(g.subjects[0].own_items, 21 * 2); // 21 titik ukur + 21 pemeriksaan visual
     // 14 load cell Suaran, tiap load cell: 3 butir load cell + 4 butir modul SSC
-    assert.equal((await own('weighbridge')).shared_items, 3 + 14 * 7 + 5);
+    assert.equal((await own('weighbridge')).shared_items, 3 + 14 * 7 + 5 + 3); // + 3 deviasi lain
     const tw = await own('trafo');
     // 43 trafo dari dokumen jalur distribusi power semua site (KM-28 & KM-30 lama sudah dihapus)
     assert.equal(tw.subjects.length, 43);
@@ -391,6 +391,62 @@ describe('Form digital serbaguna', () => {
     assert.deepEqual(await items(), I);
   });
 
+  test('Megger Test, urutan form, dan deviasi lain di jembatan timbang; server lama lewat sql/032', async () => {
+    const sql = fs.readFileSync(new URL('../sql/032_megger_test_urutan_lainnya.sql', import.meta.url), 'utf8');
+    const snap = async () => ({
+      types: (await db.query(`SELECT code, short_name, name, sort_order FROM form_types WHERE code <> 'p2h_lv' ORDER BY sort_order`)).rows,
+      lain: (await db.query(`SELECT x.title, x.note, x.sort_order AS so, i.label, i.text, i.good_label, i.bad_label, i.required, i.needs_photo, i.severity, i.sort_order FROM form_items i JOIN form_sections x ON x.id = i.section_id JOIN form_types t ON t.id = x.form_type_id WHERE t.code = 'weighbridge' AND x.title = 'Lainnya' ORDER BY i.sort_order`)).rows,
+    });
+    const now = await snap();
+    assert.deepEqual(now.types.map((t) => t.short_name), ['Arus Motor', 'Grounding', 'Megger Test', 'Safety Device', 'Metal Catcher', 'Jembatan Timbang', 'Trafo', 'Panel / MCC', 'Box Local Control (LCS)', 'Tools & Equipment', 'Oil Trap']);
+    assert.deepEqual(now.lain.map((i) => [i.text, i.good_label, i.bad_label, i.required]), [['Deviasi lain 1', 'Tidak ada', 'Ada', true], ['Deviasi lain 2', 'Tidak ada', 'Ada', false], ['Deviasi lain 3', 'Tidak ada', 'Ada', false]]);
+
+    // server lama: nama & urutan lama, belum ada bagian Lainnya. Aman dijalankan dua kali
+    await db.query(`DELETE FROM form_sections WHERE title = 'Lainnya' AND form_type_id = (SELECT id FROM form_types WHERE code = 'weighbridge')`);
+    await db.query(`UPDATE form_types SET short_name = 'Terminal Motor', name = 'Pemeriksaan Terminal Motor' WHERE code = 'motor_terminal'`);
+    await db.query(`UPDATE form_types SET sort_order = 50 WHERE code <> 'p2h_lv'`);
+    await db.query(sql);
+    await db.query(sql);
+    assert.deepEqual(await snap(), now);
+
+    // deviasi lain: wajib catatan & foto, lalu jadi temuan
+    const wb = (await api('POST', '/api/forms/weighbridge/subjects', { body: { site_id: site.SRN, name: 'JT Uji Deviasi' } })).json.id;
+    const cl = (await api('GET', `/api/forms/weighbridge/checklist?subject_id=${wb}`)).json.sections;
+    const send = (extra) => api('POST', '/api/forms/weighbridge/records', { as: 'tek', body: { subject_id: wb, record_date: today, signature_png: SIG, answers: fill(cl, (it) => (it.text === 'Deviasi lain 1' ? { condition: 'bad', ...extra } : it.text.startsWith('Deviasi lain') ? 'skip' : null)) } });
+    assert.equal((await send({ photos: [PHOTO] })).status, 422, 'tanpa catatan ditolak');
+    assert.equal((await send({ note: 'Pagar timbangan penyok' })).status, 422, 'tanpa foto ditolak');
+    const ok = await send({ note: 'Pagar timbangan penyok', photos: [PHOTO] });
+    assert.equal(ok.status, 201, JSON.stringify(ok.json));
+    assert.equal(ok.json.n_fix, 1);
+    await db.query('DELETE FROM form_records WHERE id = $1', [ok.json.id]);
+    await db.query('DELETE FROM form_subjects WHERE id = $1', [wb]);
+  });
+
+  test('Megger Test: fasa ke ground wajib & paling atas, antar fasa boleh dilewati; server lama lewat sql/033', async () => {
+    const mt = (await api('GET', '/api/forms/motor_terminal')).json.subjects[0].id;
+    const get = async () => (await api('GET', `/api/forms/motor_terminal/checklist?subject_id=${mt}`)).json.sections;
+    const shape = (secs) => secs.map((x) => [x.title, x.note, x.items.map((i) => [i.label, i.text, i.fields.map((f) => f.key).join(), i.unit, i.min_value, i.required, i.needs_photo, i.severity])]);
+    const cl = await get();
+    assert.deepEqual(cl[0].items.map((i) => [i.text, i.fields.map((f) => f.label), i.required]), [
+      ['Insulation resistance fasa ke ground', ['U - G', 'V - G', 'W - G'], true],
+      ['Insulation resistance antar fasa', ['U - V', 'U - W', 'V - W'], false],
+    ]);
+    const send = (skipMegger) => api('POST', '/api/forms/motor_terminal/records', { body: { subject_id: mt, record_date: today, signature_png: SIG, answers: fill(cl, (it) => (it.required && !(skipMegger && it.kind === 'measure') ? null : 'skip')) } });
+    assert.equal((await send(true)).status, 422, 'tanpa hasil megger ditolak');
+    const ok = await send(false);
+    assert.equal(ok.status, 201, JSON.stringify(ok.json));
+    assert.equal(ok.json.n_fix, 0);
+    await db.query('DELETE FROM form_records WHERE id = $1', [ok.json.id]);
+    // server lama: satu item 6 hasil, boleh dilewati, di urutan ketiga
+    await db.query(`DELETE FROM form_items WHERE text = 'Insulation resistance antar fasa'`);
+    await db.query(`UPDATE form_items SET text = 'Insulation resistance', required = false, fields = '[{"key":"uv","label":"U - V"},{"key":"uw","label":"U - W"},{"key":"vw","label":"V - W"},{"key":"ug","label":"U - G"},{"key":"vg","label":"V - G"},{"key":"wg","label":"W - G"}]' WHERE id = $1`, [cl[0].items[0].id]);
+    await db.query(`UPDATE form_sections SET note = 'lama', sort_order = 90 WHERE id = $1`, [cl[0].id]);
+    const sql = fs.readFileSync(new URL('../sql/033_megger_wajib.sql', import.meta.url), 'utf8');
+    await db.query(sql);
+    await db.query(sql);
+    assert.deepEqual(shape(await get()), shape(cl));
+  });
+
   test('laporan grounding: foto wajib tiap hasil ukur, PDF & Word siap cetak, nilai sebelumnya, server lama lewat sql/028', async () => {
     const JSZip = (await import('jszip')).default;
     const g = (await api('GET', '/api/forms/grounding')).json;
@@ -525,7 +581,7 @@ describe('Form digital serbaguna', () => {
     assert.equal(await addOnce('_uji_motor_terminal', 'motor_terminal', seedM.MOTOR_TERMINAL_2026_12, () => {}), 0);
     assert.equal(await addOnce('_uji_ampere', 'ampere', seedM.AMPERE_SITES_2026_12, () => {}), 0);
     const mtCl = (await api('GET', `/api/forms/motor_terminal/checklist?subject_id=${mtSrn.id}`)).json.sections;
-    assert.deepEqual(mtCl.map((x) => x.title), ['Koneksi terminal', 'Pemeriksaan fisik', 'Insulation resistance test', 'Winding resistance test', 'No load test']);
+    assert.deepEqual(mtCl.map((x) => x.title), ['Insulation resistance test', 'Koneksi terminal', 'Pemeriksaan fisik', 'Winding resistance test', 'No load test']);
     // tahanan isolasi di bawah 1 MOhm jadi temuan; uji lain boleh dilewati
     const r = await api('POST', '/api/forms/motor_terminal/records', {
       as: 'tek',
@@ -533,7 +589,7 @@ describe('Form digital serbaguna', () => {
         subject_id: mtSrn.id,
         record_date: today,
         signature_png: SIG,
-        answers: fill(mtCl, (it) => (it.text === 'Insulation resistance' ? { values: { uv: 50, uw: 50, vw: 50, ug: 0.4, vg: 30, wg: 30 } } : it.required ? null : 'skip')),
+        answers: fill(mtCl, (it) => (it.text === 'Insulation resistance fasa ke ground' ? { values: { ug: 0.4, vg: 30, wg: 30 } } : it.required ? null : 'skip')),
       },
     });
     assert.equal(r.status, 201, JSON.stringify(r.json));
@@ -592,7 +648,12 @@ describe('Form digital serbaguna', () => {
     assert.equal(photo.status, 200);
     assert.equal(photo.headers.get('content-type'), 'image/jpeg');
     assert.equal((await api('GET', `/api/forms/p2h_lv/records/${lvRecord}`, { as: 'tek2' })).status, 404);
-    const n = (await db.query(`SELECT kind, path FROM notifications WHERE path LIKE '/f/p2h_lv/%' ORDER BY id DESC LIMIT 1`)).rows[0];
+    // pemberitahuan ditulis di latar sesudah isian tersimpan: tunggu sebentar
+    let n;
+    for (let i = 0; i < 40 && !n; i += 1) {
+      n = (await db.query(`SELECT kind, path FROM notifications WHERE path LIKE '/f/p2h_lv/%' ORDER BY id DESC LIMIT 1`)).rows[0];
+      if (!n) await new Promise((r) => setTimeout(r, 100));
+    }
     assert.deepEqual(n, { kind: 'form_stop', path: `/f/p2h_lv/r/${lvRecord}` });
   });
 
@@ -1120,10 +1181,11 @@ describe('Form digital serbaguna', () => {
   test('jembatan timbang: 14 load cell + modul SSC, urutan bagian benar, server lama (7 load cell) ikut diperbarui sekali tanpa mengubah isian lama', async () => {
     const sid = (await api('GET', '/api/forms/weighbridge', { as: 'tek' })).json.subjects[0].id;
     const cl = (await api('GET', `/api/forms/weighbridge/checklist?subject_id=${sid}`, { as: 'tek' })).json.sections;
-    assert.equal(cl.length, 1 + 14 + 1);
+    assert.equal(cl.length, 1 + 14 + 1 + 1);
     assert.equal(cl[0].title, 'Jembatan & area');
     assert.deepEqual(cl.slice(1, 15).map((s) => s.title), Array.from({ length: 14 }, (_, i) => `Load cell ${i + 1} & modul SSC`));
-    assert.equal(cl.at(-1).title, 'Control room timbangan');
+    assert.equal(cl.at(-2).title, 'Control room timbangan');
+    assert.equal(cl.at(-1).title, 'Lainnya');
     assert.deepEqual(cl[14].items.map((i) => i.label), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
     assert.ok(cl[14].items.slice(3).every((i) => i.text.startsWith('Modul SSC:') && i.good_label === 'Baik' && i.bad_label === 'Buruk'));
 

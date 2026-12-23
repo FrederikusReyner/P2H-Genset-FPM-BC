@@ -22,7 +22,7 @@ export const SHIFT_FORM = {
   photo_required: true,
   filler_label: 'Operator',
   verifier_label: 'Foreman / Mekanik',
-  sort_order: 1,
+  sort_order: 0,
   header_fields: [
     { key: 'job_site', label: 'Job site', type: 'text' },
     { key: 'lokasi', label: 'Lokasi kerja', type: 'text' },

@@ -114,7 +114,7 @@ const TOOLS_MONTHLY = {
   item_layout: 'tools',
   filler_label: 'Tools Keeper / Assessor',
   verifier_label: 'PIC Area / T&E Coordinator',
-  sort_order: 2,
+  sort_order: 10,
   header_fields: [
     { key: 'assessor', label: 'Assessor (Teknisi / AK3 Listrik)', type: 'text' },
     { key: 'berita_acara', label: 'Berita acara pengamanan tools dan equipment', type: 'textarea' },
@@ -234,7 +234,7 @@ const AMPERE = {
   photo_required: false,
   filler_label: 'Electrician',
   verifier_label: 'Supervisor Electric',
-  sort_order: 3,
+  sort_order: 1,
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [],
   subjects: [
@@ -471,7 +471,7 @@ const GROUNDING = {
   photo_required: false,
   filler_label: 'Electrician',
   verifier_label: 'Penanggung Jawab Area',
-  sort_order: 7,
+  sort_order: 2,
   measure_photo: true, // foto display earth tester tiap titik (evidence laporan)
   header_fields: [
     { key: 'no_catatan', label: 'No. laporan', type: 'text', prefill: false },
@@ -536,7 +536,7 @@ const WEIGHBRIDGE = {
   filler_label: 'Electrician',
   verifier_label: 'Sub Section Head',
   doc_no: 'DOK IV-ALL-173-3.7.1',
-  sort_order: 8,
+  sort_order: 6,
   // setiap isian dikabarkan ke grup WhatsApp (bawaan semua form yang tidak per shift / harian, lihat forms/bootstrap.js)
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [
@@ -561,6 +561,11 @@ const WEIGHBRIDGE = {
         ck('4', 'Pembacaan nilai timbang', baikBuruk),
         ck('5', 'Kebersihan control room timbangan', baikBuruk),
       ],
+    },
+    {
+      title: 'Lainnya',
+      note: 'Untuk deviasi yang itemnya tidak ada di atas. Pilih Ada, lalu tulis deviasinya di catatan dan lampirkan foto.',
+      items: [1, 2, 3].map((n) => ck(String(n), `Deviasi lain ${n}`, { severity: 'fix', good: 'Tidak ada', bad: 'Ada', required: n === 1 })),
     },
   ],
   subjects: [{ site: 'SRN', name: 'Jembatan Timbang', detail: 'Suaran', sections: [] }],
@@ -649,7 +654,7 @@ const TRAFO = {
   photo_required: true,
   filler_label: 'Electrician',
   verifier_label: 'Supervisor Electric',
-  sort_order: 9,
+  sort_order: 7,
   header_fields: [cuaca],
   sections: [
     {
@@ -719,7 +724,7 @@ const OIL_TRAP = {
   filler_label: 'Pemeriksa',
   verifier_label: 'Penanggung Jawab Area',
   doc_no: 'DOKIV-ALL-28-3.7.5',
-  sort_order: 10,
+  sort_order: 11,
   sections: [
     {
       title: 'Pemeriksaan bak oil trap',
@@ -778,7 +783,7 @@ const PANEL = {
   filler_label: 'Electrician',
   verifier_label: 'Supervisor Electric',
   doc_no: 'DOK IV-ALL-173-3.7.1',
-  sort_order: 11,
+  sort_order: 8,
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [
     {
@@ -836,7 +841,7 @@ const LCS = {
   filler_label: 'Electrician',
   verifier_label: 'Supervisor Electric',
   doc_no: null, // nomor form di kertas masih kosong
-  sort_order: 11, // sama dengan Panel / MCC; dibuat sesudahnya, jadi tampil tepat di bawahnya
+  sort_order: 9,
   header_fields: [{ key: 'no_catatan', label: 'No. catatan', type: 'text' }],
   sections: [
     {
@@ -863,9 +868,9 @@ const brk = { severity: 'fix', good: 'Baik', bad: 'Rusak / kurang' };
 const opt = { required: false, needs_photo: false };
 const MOTOR_TERMINAL = {
   code: 'motor_terminal',
-  name: 'Pemeriksaan Terminal Motor',
-  short_name: 'Terminal Motor',
-  description: 'Pemeriksaan koneksi terminal dan fisik motor, termasuk insulation resistance, winding resistance, dan no load test.',
+  name: 'Pengujian Megger dan Pemeriksaan Terminal Motor',
+  short_name: 'Megger Test',
+  description: 'Pengujian insulation resistance (megger), winding resistance, dan no load test motor, termasuk pemeriksaan terminal dan fisik.',
   icon: 'motor',
   period: 'quarter',
   subject_label: 'Motor',
@@ -873,7 +878,7 @@ const MOTOR_TERMINAL = {
   photo_required: true,
   filler_label: 'Electrician',
   verifier_label: 'Supervisor Electric',
-  sort_order: 12,
+  sort_order: 3,
   header_fields: [
     { key: 'inv_no', label: 'Inv. no.', type: 'text' },
     { key: 'merk', label: 'Merk', type: 'text' },
@@ -883,6 +888,25 @@ const MOTOR_TERMINAL = {
     { key: 'test_volt', label: 'Volt uji isolasi', type: 'select', options: ['250 V', '500 V', '1000 V'] },
   ],
   sections: [
+    {
+      title: 'Insulation resistance test',
+      note: 'Standar minimal 1 MOhm. Antar fasa diukur hanya bila koneksi star / delta dilepas.',
+      items: [
+        ['1', 'Insulation resistance fasa ke ground', ['U - G', 'V - G', 'W - G'], true],
+        // koneksi star / delta terpasang: antar fasa terbaca mendekati 0, jadi tidak diwajibkan
+        ['2', 'Insulation resistance antar fasa', ['U - V', 'U - W', 'V - W'], false],
+      ].map(([label, text, pairs, required]) => ({
+        ...opt,
+        label,
+        text,
+        kind: 'measure',
+        unit: 'MOhm',
+        fields: pairs.map((l) => ({ key: l.replace(/ - /, '').toLowerCase(), label: l })),
+        min_value: 1,
+        severity: 'fix',
+        required,
+      })),
+    },
     {
       title: 'Koneksi terminal',
       note: 'Periksa kotak terminal, plat isolator, kekencangan baut & mur terminal, dan jumper.',
@@ -904,22 +928,6 @@ const MOTOR_TERMINAL = {
         ck('10', 'Fan', brk),
         ck('11', 'Drive end bearing', brk),
         ck('12', 'Non drive end bearing', brk),
-      ],
-    },
-    {
-      title: 'Insulation resistance test',
-      note: 'Diisi bila diuji. Standar lebih dari 1 MOhm.',
-      items: [
-        {
-          label: '1',
-          text: 'Insulation resistance',
-          kind: 'measure',
-          unit: 'MOhm',
-          fields: ['U - V', 'U - W', 'V - W', 'U - G', 'V - G', 'W - G'].map((l) => ({ key: l.replace(/ - /, '').toLowerCase(), label: l })),
-          min_value: 1,
-          severity: 'fix',
-          ...opt,
-        },
       ],
     },
     {
