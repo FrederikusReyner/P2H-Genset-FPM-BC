@@ -11,7 +11,7 @@ import { flushOutbox, onOutboxChange, removeFromOutbox, type OutboxItem } from '
 import { syncPush } from '../lib/push';
 import { useToast } from '../lib/toast';
 import { ROLE_LABEL } from '../lib/format';
-import { swState, applySwUpdate, onSwChange } from '../lib/pwa';
+import { applySwUpdate, justUpdated, onSwChange, swState } from '../lib/pwa';
 
 interface NavDef {
   to: string;
@@ -54,6 +54,12 @@ export function AppShell() {
   /* ---- kotak keluar (P2H yang menunggu terkirim) ---- */
   useEffect(() => onOutboxChange(setOutbox), []);
   useEffect(() => onSwChange(() => setSw(swState())), []);
+  const saidUpdated = useRef(false);
+  useEffect(() => {
+    if (saidUpdated.current || !justUpdated()) return;
+    saidUpdated.current = true;
+    toast.push({ title: 'Aplikasi sudah diperbarui', tone: 'ok' });
+  }, [toast]);
 
   const refreshAll = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -341,10 +347,10 @@ export function AppShell() {
             <div className="banner banner--ok" role="status">
               <Icon name="refresh" size={18} />
               <div className="grow">
-                <b>Versi baru aplikasi tersedia.</b> Muat ulang untuk memakainya (pastikan form yang sedang diisi sudah dikirim).
+                <b>Versi baru aplikasi tersedia.</b> Terpasang otomatis setelah Anda selesai di halaman ini.
               </div>
               <button type="button" className="btn btn--sm btn--dark" onClick={() => applySwUpdate()}>
-                Muat ulang
+                Muat ulang sekarang
               </button>
             </div>
           )}
